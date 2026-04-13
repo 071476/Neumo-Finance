@@ -1,0 +1,91 @@
+Crea una aplicación móvil Fintech sencilla (estilo Neumorphism / Soft UI) con diseño minimalista, sombras suaves, bordes redondeados y colores claros como en la referencia. La app debe tener 3 páginas principales y una barra de navegación inferior fija.
+🎨 ESTILO GENERAL
+Diseño tipo neumorphism (soft UI)
+Fondo gris claro (#E0E0E0 o similar)
+Tarjetas con sombras internas y externas suaves
+Bordes redondeados (20px o más)
+Botones con efecto “elevado”
+Colores principales:
+Azul (acciones positivas / USD)
+Rojo (acciones MXN / depósito)
+Gris claro (fondo)
+Tipografía moderna (similar a Manrope o SF Pro)
+📱 PÁGINA 1: DASHBOARD (Compra/Venta USD)
+🔝 Parte superior:
+Dos botones grandes:
+🔵 Comprar USD
+🔵 Vender USD
+💳 Tarjeta central (principal):
+Mostrar saldos con diseño tipo tarjeta:
+Saldo en USD (color azul)
+Texto grande
+Abajo:
+$1 USD = $17.62 MXN
+Saldo en MXN (color rojo)
+Texto grande
+Abajo:
+$1 MXN = 0.057 USD
+🔴 Botón principal:
+Depositar MXN (color rojo, grande)
+📊 Sección inferior:
+Historial de movimientos:
+Depósitos
+Compra de USD
+Lista tipo tarjetas suaves
+💳 PÁGINA 2: BILLETERA
+🎴 Tarjeta digital:
+Mostrar:
+Número de tarjeta
+Nombre del usuario
+Saldo en USD y MXN
+Diseño estilo tarjeta bancaria moderna (neumorphism)
+⚙️ Botones principales:
+Enviar
+Funcionalidad P2P
+Campos:
+Número de tarjeta
+Número de cuenta
+Monto en MXN o USD
+Recibir
+Mostrar:
+Número de tarjeta
+Número de cuenta
+Comprar / Pagar
+Opciones:
+NFC
+Código QR
+🛒 Integraciones (botones o tarjetas):
+Amazon USA
+Walmart USA
+Best Buy USA
+eBay USA
+💸 Recibir pagos externos:
+PayPal
+Upwork
+Etsy
+📜 Historial:
+Transferencias
+Compras
+Pagos
+🔐 PÁGINA 3: LOGIN / PERFIL
+Opciones de acceso:
+Huella digital (biométrico)
+Correo y contraseña
+Información del usuario:
+Número de tarjeta
+Número de cuenta
+⚙️ Extras:
+Notificaciones activas
+🚫 RESTRICCIONES IMPORTANTES
+❌ No usar botones con símbolos "+" o "-"
+✔️ Todo debe ser visual, limpio y simple
+✔️ Interfaz amigable tipo app bancaria moderna
+📱 NAVEGACIÓN (BOTTOM NAV BAR)
+Barra inferior con 3 iconos:
+🏠 Dashboard
+💳 Billetera
+👤 Perfil
+⚡ FUNCIONALIDAD BÁSICA
+Simulación de compra/venta de USD con MXN
+Conversión visible entre monedas
+Interfaz lista para conectar con backend (Firebase o API futura)
