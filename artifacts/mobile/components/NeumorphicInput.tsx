@@ -19,7 +19,7 @@ interface NeumorphicInputProps {
   onChangeText: (text: string) => void;
   icon: keyof typeof Feather.glyphMap;
   secureTextEntry?: boolean;
-  keyboardType?: "default" | "email-address" | "numeric" | "phone-pad";
+  keyboardType?: "default" | "email-address" | "numeric" | "phone-pad" | "number-pad";
   autoCapitalize?: "none" | "sentences" | "words" | "characters";
   style?: ViewStyle;
   editable?: boolean;

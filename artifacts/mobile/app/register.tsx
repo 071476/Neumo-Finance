@@ -36,6 +36,23 @@ const CP_DATA: Record<string, { city: string; state: string }> = {
   "20000": { city: "Aguascalientes", state: "Aguascalientes" },
 };
 
+// ── Mock colonias por CP ────────────────────────────────────────────────────
+const CP_COLONIAS: Record<string, string[]> = {
+  "87000": ["Centro", "Fraccionamiento Balcones", "Lomas de Santander"],
+  "87300": ["Centro", "Fraccionamiento Victoria", "Colonia Jardín"],
+  "87340": ["Longoria", "Ampliación Longoria", "Fraccionamiento Las Flores"],
+  "87360": ["Lauro Villar", "Ampliación Lauro Villar", "Ejido Las Rusias"],
+  "89600": ["Centro", "Industrial Altamira", "Fraccionamiento Las Palmas"],
+  "22000": ["Centro", "Zona Centro", "Playas de Tijuana"],
+  "22400": ["La Mesa", "Chapultepec", "Hipódromo"],
+  "21900": ["Centro", "Pueblo Nuevo", "Burocrática"],
+  "64000": ["Centro", "Obispado", "Cumbres"],
+  "64600": ["Del Valle", "Cumbres", "San Pedro Garza García"],
+  "06600": ["Juárez", "Roma Norte", "Condesa"],
+  "44100": ["Centro", "Americana", "Providencia"],
+  "20000": ["Centro", "Morelos", "Alameda"],
+};
+
 // ── Phone formatter: +52 XXX XXX XXXX ─────────────────────────────────────
 // Strip the +52 prefix BEFORE extracting digits so "52" from the country code
 // is never counted as part of the 10-digit national number.
@@ -108,6 +125,8 @@ export default function RegisterScreen() {
   const [cpCity, setCpCity] = useState("");
   const [cpState, setCpState] = useState("");
   const [cpLookedUp, setCpLookedUp] = useState(false);
+  const [colonia, setColonia] = useState("");
+  const [coloniaOpen, setColoniaOpen] = useState(false);
   const [street, setStreet] = useState("");
   const [city, setCity] = useState("");
   const [stateName, setStateName] = useState("");
@@ -125,6 +144,11 @@ export default function RegisterScreen() {
   const [bioRegistered, setBioRegistered] = useState(false);
 
   const webTopInset = Platform.OS === "web" ? 67 : 0;
+
+  // Colonia derived values — computed every render, used in Step 2 UI
+  const coloniaOptions = CP_COLONIAS[cp] ?? [];
+  const coloniaEnabled = cpLookedUp && coloniaOptions.length > 0;
+  const coloniaHasError = step2Error.includes("colonia");
 
   useEffect(() => {
     if (step === 4) {
@@ -157,6 +181,9 @@ export default function RegisterScreen() {
   const handleCpChange = (text: string) => {
     const digits = text.replace(/\D/g, "").slice(0, 5);
     setCp(digits);
+    // Reset colonia whenever CP changes
+    setColonia("");
+    setColoniaOpen(false);
     if (digits.length === 5) {
       const found = CP_DATA[digits];
       if (found) {
@@ -207,12 +234,16 @@ export default function RegisterScreen() {
         setStep2Error("Ingresa tu Código Postal de 5 dígitos.");
         return;
       }
-      if (rawPhone.length < 10) {
-        setStep2Error("Ingresa un número de teléfono válido (10 dígitos).");
+      if (cpLookedUp && !colonia) {
+        setStep2Error("Selecciona tu colonia o fraccionamiento.");
         return;
       }
       if (!street) {
         setStep2Error("Ingresa tu calle y número.");
+        return;
+      }
+      if (rawPhone.length < 10) {
+        setStep2Error("Ingresa un número de teléfono válido (10 dígitos).");
         return;
       }
       setStep2Error("");
@@ -373,14 +404,14 @@ export default function RegisterScreen() {
               <StepHeader colors={colors} icon="map-pin" title="Contacto y dirección" subtitle="Necesitamos tu información de contacto" />
               <View style={[cardStyles.card, { backgroundColor: colors.background, borderRadius: 24 }, raisedCard(colors)]}>
 
-                {/* 1. Código Postal — always first */}
+                {/* 1. Código Postal — always first, numeric keyboard */}
                 <NeumorphicInput
                   label="Código Postal"
                   placeholder="87300"
                   value={cp}
                   onChangeText={handleCpChange}
                   icon="map-pin"
-                  keyboardType="numeric"
+                  keyboardType="number-pad"
                   error={step2Error.includes("Código Postal")}
                 />
 
@@ -401,13 +432,127 @@ export default function RegisterScreen() {
                       fontFamily: "Inter_500Medium",
                     }]}>
                       {cpLookedUp
-                        ? `${cpCity}, ${cpState} — CP verificado`
+                        ? `${cpCity}, ${cpState} — CP verificado ✓`
                         : "CP no encontrado — completa manualmente"}
                     </Text>
                   </View>
                 )}
 
-                {/* 2. Estado — auto-filled or manual */}
+                {/* 2. Colonia / Fraccionamiento — dropdown, unlocks after CP */}
+                <View style={{ marginBottom: 16 }}>
+                  <Text style={[colDropStyles.label, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}>
+                    Colonia / Fraccionamiento
+                  </Text>
+                  <TouchableOpacity
+                    activeOpacity={coloniaEnabled ? 0.75 : 1}
+                    onPress={() => { if (coloniaEnabled) setColoniaOpen((o) => !o); }}
+                    style={[
+                      colDropStyles.trigger,
+                      {
+                        backgroundColor: colors.background,
+                        borderColor: coloniaHasError
+                          ? colors.destructive + "80"
+                          : coloniaEnabled ? colors.border : colors.border + "60",
+                      },
+                      Platform.OS === "web"
+                        ? (coloniaEnabled
+                            ? { boxShadow: `6px 6px 14px ${colors.shadowDark}, -6px -6px 14px ${colors.shadowLight}` }
+                            : { boxShadow: `inset 3px 3px 8px ${colors.shadowDark}40, inset -3px -3px 8px ${colors.shadowLight}80` })
+                        : coloniaEnabled
+                          ? { shadowColor: colors.shadowDark, shadowOffset: { width: 5, height: 5 }, shadowOpacity: 0.38, shadowRadius: 10, elevation: 6 }
+                          : { shadowColor: colors.shadowDark, shadowOffset: { width: 2, height: 2 }, shadowOpacity: 0.15, shadowRadius: 4, elevation: 1 },
+                    ]}
+                  >
+                    <Feather
+                      name="grid"
+                      size={15}
+                      color={coloniaEnabled ? colors.primary : colors.mutedForeground + "70"}
+                      style={{ marginRight: 10 }}
+                    />
+                    <Text style={[colDropStyles.triggerText, {
+                      flex: 1,
+                      color: colonia ? colors.foreground : coloniaEnabled ? colors.mutedForeground : colors.mutedForeground + "60",
+                      fontFamily: colonia ? "Inter_600SemiBold" : "Inter_400Regular",
+                    }]}>
+                      {colonia ? colonia : coloniaEnabled ? "Selecciona tu colonia…" : "Ingresa el CP primero"}
+                    </Text>
+                    <Feather
+                      name={coloniaOpen ? "chevron-up" : "chevron-down"}
+                      size={16}
+                      color={coloniaEnabled ? colors.primary : colors.mutedForeground + "50"}
+                    />
+                  </TouchableOpacity>
+
+                  {/* Dropdown list */}
+                  {coloniaOpen && coloniaEnabled && (
+                    <View style={[
+                      colDropStyles.optionsList,
+                      { backgroundColor: colors.background, borderColor: colors.border },
+                      Platform.OS === "web"
+                        ? { boxShadow: `8px 8px 20px ${colors.shadowDark}, -4px -4px 12px ${colors.shadowLight}` }
+                        : { shadowColor: colors.shadowDark, shadowOffset: { width: 6, height: 6 }, shadowOpacity: 0.4, shadowRadius: 14, elevation: 8 },
+                    ]}>
+                      {coloniaOptions.map((opt, idx) => (
+                        <TouchableOpacity
+                          key={opt}
+                          activeOpacity={0.7}
+                          onPress={() => { setColonia(opt); setColoniaOpen(false); setStep2Error(""); }}
+                          style={[
+                            colDropStyles.optionItem,
+                            {
+                              borderBottomWidth: idx < coloniaOptions.length - 1 ? 1 : 0,
+                              borderBottomColor: colors.border + "60",
+                              backgroundColor: colonia === opt ? colors.primary + "12" : "transparent",
+                            },
+                          ]}
+                        >
+                          <Feather
+                            name={colonia === opt ? "check-circle" : "circle"}
+                            size={15}
+                            color={colonia === opt ? colors.primary : colors.mutedForeground + "70"}
+                            style={{ marginRight: 10 }}
+                          />
+                          <Text style={[colDropStyles.optionText, {
+                            color: colonia === opt ? colors.primary : colors.foreground,
+                            fontFamily: colonia === opt ? "Inter_600SemiBold" : "Inter_400Regular",
+                          }]}>
+                            {opt}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+
+                  {coloniaHasError && (
+                    <Text style={[colDropStyles.errorText, { color: colors.destructive, fontFamily: "Inter_500Medium" }]}>
+                      Selecciona una colonia para continuar
+                    </Text>
+                  )}
+                </View>
+
+                {/* 3. Calle y Número Exterior e Interior */}
+                <NeumorphicInput
+                  label="Calle, Núm. Exterior e Interior"
+                  placeholder="Av. Reforma #123, Int. 4"
+                  value={street}
+                  onChangeText={(t) => { setStreet(t); setStep2Error(""); }}
+                  icon="home"
+                  autoCapitalize="words"
+                  error={step2Error.includes("calle")}
+                />
+
+                {/* 4. Ciudad — auto-filled, visually dimmed */}
+                <NeumorphicInput
+                  label="Ciudad / Municipio"
+                  placeholder={cpLookedUp ? cpCity : "Matamoros"}
+                  value={city}
+                  onChangeText={(t) => { setCity(t); setStep2Error(""); }}
+                  icon="map"
+                  autoCapitalize="words"
+                  editable={!cpLookedUp}
+                />
+
+                {/* 5. Estado — auto-filled, visually dimmed */}
                 <NeumorphicInput
                   label="Estado"
                   placeholder={cpLookedUp ? cpState : "Tamaulipas"}
@@ -416,27 +561,6 @@ export default function RegisterScreen() {
                   icon="flag"
                   autoCapitalize="words"
                   editable={!cpLookedUp}
-                />
-
-                {/* 3. Ciudad / Municipio — auto-filled or manual */}
-                <NeumorphicInput
-                  label="Ciudad / Municipio"
-                  placeholder={cpLookedUp ? cpCity : "Matamoros"}
-                  value={city}
-                  onChangeText={(t) => { setCity(t); setStep2Error(""); }}
-                  icon="map"
-                  autoCapitalize="words"
-                />
-
-                {/* 4. Calle y número */}
-                <NeumorphicInput
-                  label="Calle y número"
-                  placeholder="Av. Reforma #123"
-                  value={street}
-                  onChangeText={(t) => { setStreet(t); setStep2Error(""); }}
-                  icon="home"
-                  autoCapitalize="words"
-                  error={step2Error.includes("calle")}
                 />
 
                 {/* 5. Teléfono celular — masked +52 XXX XXX XXXX */}
@@ -1127,6 +1251,48 @@ const cpStyles = StyleSheet.create({
   badgeText: {
     fontSize: 12,
     flex: 1,
+  },
+});
+
+const colDropStyles = StyleSheet.create({
+  label: {
+    fontSize: 12,
+    letterSpacing: 0.5,
+    marginBottom: 8,
+    textTransform: "uppercase",
+  },
+  trigger: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    minHeight: 52,
+  },
+  triggerText: {
+    fontSize: 15,
+  },
+  optionsList: {
+    borderRadius: 16,
+    borderWidth: 1,
+    marginTop: 6,
+    overflow: "hidden",
+  },
+  optionItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  optionText: {
+    fontSize: 15,
+    flex: 1,
+  },
+  errorText: {
+    fontSize: 11,
+    marginTop: 6,
+    marginLeft: 4,
   },
 });
 
