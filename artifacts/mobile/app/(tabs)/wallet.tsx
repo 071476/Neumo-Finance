@@ -99,18 +99,17 @@ export default function WalletScreen() {
   const openStore = (name: string, url: string) => {
     showToast(`Abriendo ${name} en USA…`);
     setTimeout(() => {
-      if (Platform.OS === "web") {
-        // Force a fresh external tab — bypasses any in-app cookies/session
-        window.open(url, "_blank", "noopener,noreferrer");
-      } else {
-        // Native: opens in the OS in-app browser (fresh context, no app cookies)
-        WebBrowser.openBrowserAsync(url, {
-          dismissButtonStyle: "close",
-          enableBarCollapsing: true,
-        }).catch(() =>
-          Alert.alert("Error", "No se pudo abrir la tienda. Verifica tu conexión.")
-        );
-      }
+      WebBrowser.openBrowserAsync(url, {
+        // Android: createTask:false keeps the browser INSIDE the app's task
+        // so pressing ← regresa directo a FronteraPay sin salir
+        createTask: false,
+        // iOS: botón "Listo" arriba a la derecha
+        dismissButtonStyle: "close",
+        // Permite colapsar la barra de dirección al hacer scroll
+        enableBarCollapsing: true,
+      }).catch(() =>
+        Alert.alert("Error", "No se pudo abrir la tienda. Verifica tu conexión.")
+      );
     }, 600);
   };
 
