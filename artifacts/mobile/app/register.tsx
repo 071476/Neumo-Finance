@@ -19,6 +19,32 @@ import { NeumorphicInput } from "@/components/NeumorphicInput";
 
 const TOTAL_STEPS = 4;
 
+// ── Mock Código Postal data (simulated lookup) ─────────────────────────────
+const CP_DATA: Record<string, { city: string; state: string }> = {
+  "87000": { city: "Victoria", state: "Tamaulipas" },
+  "87300": { city: "Matamoros", state: "Tamaulipas" },
+  "87340": { city: "Matamoros", state: "Tamaulipas" },
+  "87360": { city: "Matamoros", state: "Tamaulipas" },
+  "89600": { city: "Altamira", state: "Tamaulipas" },
+  "22000": { city: "Tijuana", state: "Baja California" },
+  "22400": { city: "Tijuana", state: "Baja California" },
+  "21900": { city: "Mexicali", state: "Baja California" },
+  "64000": { city: "Monterrey", state: "Nuevo León" },
+  "64600": { city: "Monterrey", state: "Nuevo León" },
+  "06600": { city: "Ciudad de México", state: "CDMX" },
+  "44100": { city: "Guadalajara", state: "Jalisco" },
+  "20000": { city: "Aguascalientes", state: "Aguascalientes" },
+};
+
+// ── Phone formatter: +52 XXX XXX XXXX ─────────────────────────────────────
+function formatPhoneMX(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 10);
+  if (digits.length === 0) return "";
+  if (digits.length <= 3) return `+52 ${digits}`;
+  if (digits.length <= 6) return `+52 ${digits.slice(0, 3)} ${digits.slice(3)}`;
+  return `+52 ${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+}
+
 const STEP_META: Array<{ label: string; icon: keyof typeof Feather.glyphMap }> = [
   { label: "Acceso", icon: "lock" },
   { label: "Contacto", icon: "phone" },
@@ -75,9 +101,17 @@ export default function RegisterScreen() {
 
   // Step 2
   const [phone, setPhone] = useState("");
+  const [cp, setCp] = useState("");
+  const [cpCity, setCpCity] = useState("");
+  const [cpState, setCpState] = useState("");
+  const [cpLookedUp, setCpLookedUp] = useState(false);
   const [street, setStreet] = useState("");
   const [city, setCity] = useState("");
   const [stateName, setStateName] = useState("");
+
+  // Inline validation errors
+  const [step1Error, setStep1Error] = useState("");
+  const [step2Error, setStep2Error] = useState("");
 
   // Step 3
   const [ineFront, setIneFront] = useState(false);
@@ -116,22 +150,69 @@ export default function RegisterScreen() {
     });
   };
 
+  // ── CP auto-lookup ──────────────────────────────────────────────────────
+  const handleCpChange = (text: string) => {
+    const digits = text.replace(/\D/g, "").slice(0, 5);
+    setCp(digits);
+    if (digits.length === 5) {
+      const found = CP_DATA[digits];
+      if (found) {
+        setCpCity(found.city);
+        setCpState(found.state);
+        setCity(found.city);
+        setStateName(found.state);
+        setCpLookedUp(true);
+      } else {
+        // Unknown CP — clear and let user type manually
+        setCpCity("");
+        setCpState("");
+        setCity("");
+        setStateName("");
+        setCpLookedUp(false);
+      }
+    } else {
+      setCpLookedUp(false);
+      setCpCity("");
+      setCpState("");
+      setCity("");
+      setStateName("");
+    }
+    setStep2Error("");
+  };
+
+  // ── Phone handler ────────────────────────────────────────────────────────
+  const handlePhoneChange = (text: string) => {
+    setPhone(formatPhoneMX(text));
+    setStep2Error("");
+  };
+
   const goNext = () => {
     if (step === 1) {
       if (!email || !password || !confirmPassword) {
-        Alert.alert("Campos requeridos", "Completa todos los campos.");
+        setStep1Error("Por favor completa todos los campos.");
         return;
       }
       if (password !== confirmPassword) {
-        Alert.alert("Error", "Las contraseñas no coinciden.");
+        setStep1Error("Las contraseñas no coinciden. Verifica e intenta de nuevo.");
         return;
       }
+      setStep1Error("");
     }
     if (step === 2) {
-      if (!phone || !street || !city || !stateName) {
-        Alert.alert("Campos requeridos", "Completa todos los campos.");
+      const rawPhone = phone.replace(/\D/g, "");
+      if (cp.length < 5) {
+        setStep2Error("Ingresa tu Código Postal de 5 dígitos.");
         return;
       }
+      if (rawPhone.length < 10) {
+        setStep2Error("Ingresa un número de teléfono válido (10 dígitos).");
+        return;
+      }
+      if (!street) {
+        setStep2Error("Ingresa tu calle y número.");
+        return;
+      }
+      setStep2Error("");
     }
     if (step < TOTAL_STEPS) animateStep(step + 1);
   };
@@ -229,7 +310,7 @@ export default function RegisterScreen() {
                   label="Correo electrónico"
                   placeholder="correo@ejemplo.com"
                   value={email}
-                  onChangeText={setEmail}
+                  onChangeText={(t) => { setEmail(t); setStep1Error(""); }}
                   icon="mail"
                   keyboardType="email-address"
                   autoCapitalize="none"
@@ -238,7 +319,7 @@ export default function RegisterScreen() {
                   label="Contraseña"
                   placeholder="Mínimo 8 caracteres"
                   value={password}
-                  onChangeText={setPassword}
+                  onChangeText={(t) => { setPassword(t); setStep1Error(""); }}
                   icon="lock"
                   secureTextEntry
                 />
@@ -265,12 +346,21 @@ export default function RegisterScreen() {
                   label="Confirmar contraseña"
                   placeholder="Repite tu contraseña"
                   value={confirmPassword}
-                  onChangeText={setConfirmPassword}
+                  onChangeText={(t) => { setConfirmPassword(t); setStep1Error(""); }}
                   icon="shield"
                   secureTextEntry
                   style={{ marginBottom: 0 }}
                 />
               </View>
+              {/* ── Step 1 inline error ── */}
+              {step1Error ? (
+                <View style={errStyles.row}>
+                  <Feather name="alert-circle" size={14} color={colors.destructive} />
+                  <Text style={[errStyles.text, { color: colors.destructive, fontFamily: "Inter_500Medium" }]}>
+                    {step1Error}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           )}
 
@@ -279,40 +369,95 @@ export default function RegisterScreen() {
             <View>
               <StepHeader colors={colors} icon="map-pin" title="Contacto y dirección" subtitle="Necesitamos tu información de contacto" />
               <View style={[cardStyles.card, { backgroundColor: colors.background, borderRadius: 24 }, raisedCard(colors)]}>
+
+                {/* 1. Código Postal — always first */}
                 <NeumorphicInput
-                  label="Teléfono celular"
-                  placeholder="+52 (664) 000-0000"
-                  value={phone}
-                  onChangeText={setPhone}
-                  icon="phone"
+                  label="Código Postal"
+                  placeholder="87300"
+                  value={cp}
+                  onChangeText={handleCpChange}
+                  icon="map-pin"
                   keyboardType="numeric"
+                  error={step2Error.includes("Código Postal")}
                 />
+
+                {/* CP status badge */}
+                {cp.length === 5 && (
+                  <View style={[cpStyles.badge, {
+                    backgroundColor: cpLookedUp ? colors.success + "14" : colors.mutedForeground + "12",
+                    borderColor: cpLookedUp ? colors.success + "45" : colors.border,
+                    borderRadius: 12,
+                  }]}>
+                    <Feather
+                      name={cpLookedUp ? "check-circle" : "info"}
+                      size={14}
+                      color={cpLookedUp ? colors.success : colors.mutedForeground}
+                    />
+                    <Text style={[cpStyles.badgeText, {
+                      color: cpLookedUp ? colors.success : colors.mutedForeground,
+                      fontFamily: "Inter_500Medium",
+                    }]}>
+                      {cpLookedUp
+                        ? `${cpCity}, ${cpState} — CP verificado`
+                        : "CP no encontrado — completa manualmente"}
+                    </Text>
+                  </View>
+                )}
+
+                {/* 2. Estado — auto-filled or manual */}
+                <NeumorphicInput
+                  label="Estado"
+                  placeholder={cpLookedUp ? cpState : "Tamaulipas"}
+                  value={stateName}
+                  onChangeText={(t) => { setStateName(t); setStep2Error(""); }}
+                  icon="flag"
+                  autoCapitalize="words"
+                  editable={!cpLookedUp}
+                />
+
+                {/* 3. Ciudad / Municipio — auto-filled or manual */}
+                <NeumorphicInput
+                  label="Ciudad / Municipio"
+                  placeholder={cpLookedUp ? cpCity : "Matamoros"}
+                  value={city}
+                  onChangeText={(t) => { setCity(t); setStep2Error(""); }}
+                  icon="map"
+                  autoCapitalize="words"
+                />
+
+                {/* 4. Calle y número */}
                 <NeumorphicInput
                   label="Calle y número"
                   placeholder="Av. Reforma #123"
                   value={street}
-                  onChangeText={setStreet}
+                  onChangeText={(t) => { setStreet(t); setStep2Error(""); }}
                   icon="home"
                   autoCapitalize="words"
+                  error={step2Error.includes("calle")}
                 />
+
+                {/* 5. Teléfono celular — masked +52 XXX XXX XXXX */}
                 <NeumorphicInput
-                  label="Ciudad"
-                  placeholder="Matamoros"
-                  value={city}
-                  onChangeText={setCity}
-                  icon="map"
-                  autoCapitalize="words"
-                />
-                <NeumorphicInput
-                  label="Estado"
-                  placeholder="Tamaulipas"
-                  value={stateName}
-                  onChangeText={setStateName}
-                  icon="flag"
-                  autoCapitalize="words"
+                  label="Teléfono celular"
+                  placeholder="+52 664 000 0000"
+                  value={phone}
+                  onChangeText={handlePhoneChange}
+                  icon="phone"
+                  keyboardType="phone-pad"
                   style={{ marginBottom: 0 }}
+                  error={step2Error.includes("teléfono")}
                 />
               </View>
+
+              {/* ── Step 2 inline error ── */}
+              {step2Error ? (
+                <View style={errStyles.row}>
+                  <Feather name="alert-circle" size={14} color={colors.destructive} />
+                  <Text style={[errStyles.text, { color: colors.destructive, fontFamily: "Inter_500Medium" }]}>
+                    {step2Error}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           )}
 
@@ -948,6 +1093,38 @@ const s4styles = StyleSheet.create({
   tipsRow: { flexDirection: "row", gap: 12, marginTop: 16, paddingHorizontal: 4, width: "100%" },
   tipCard: { flex: 1, alignItems: "center", paddingVertical: 16, gap: 8 },
   tipText: { fontSize: 11, fontWeight: "500", textAlign: "center" },
+});
+
+const errStyles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 10,
+    paddingHorizontal: 4,
+  },
+  text: {
+    fontSize: 13,
+    lineHeight: 18,
+    flex: 1,
+  },
+});
+
+const cpStyles = StyleSheet.create({
+  badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    marginTop: -4,
+    marginBottom: 14,
+    borderWidth: 1,
+  },
+  badgeText: {
+    fontSize: 12,
+    flex: 1,
+  },
 });
 
 const permStyles = StyleSheet.create({
