@@ -8,7 +8,6 @@ import {
   Modal,
   TouchableOpacity,
   Platform,
-  Animated,
   Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,7 +23,6 @@ import { NeumorphicView } from "@/components/NeumorphicView";
 // ── Static SPEI deposit data (example values) ─────────────────────────────
 const BANK_NAME = "STP / BANCO FRONTERA";
 const CLABE_RAW = "002187874412000088";
-const CLABE_CONCEPT_PHONE = "+52 664 123 4567";
 
 function formatClabe(raw: string): string {
   return raw.replace(/(\d{3})(?=\d)/g, "$1 ").trim();
@@ -148,66 +146,47 @@ function DepositModal({
                 {clabeFormatted}
               </Text>
 
-              {/* Copy CLABE button */}
+              {/* Copy CLABE button — full-width, protagonist */}
               <TouchableOpacity
                 onPress={handleCopyClabe}
                 activeOpacity={0.8}
-                style={{ marginTop: 10 }}
+                style={{ marginTop: 14 }}
               >
                 <View
                   style={[
                     modal.copyBtn,
                     {
                       backgroundColor: copied ? colors.success : colors.primary,
-                      borderRadius: 14,
+                      borderRadius: 16,
                     },
                     Platform.OS === "web"
                       ? {
                           // @ts-ignore
                           boxShadow: copied
-                            ? `6px 6px 16px ${colors.shadowDark}, -4px -4px 10px ${colors.shadowLight}, 0 4px 18px ${colors.success}55`
-                            : `6px 6px 16px ${colors.shadowDark}, -4px -4px 10px ${colors.shadowLight}, 0 4px 18px ${colors.primary}55`,
+                            ? `6px 6px 18px ${colors.shadowDark}, -4px -4px 12px ${colors.shadowLight}, 0 6px 22px ${colors.success}60`
+                            : `6px 6px 18px ${colors.shadowDark}, -4px -4px 12px ${colors.shadowLight}, 0 6px 22px ${colors.primary}60`,
                         }
                       : {
                           shadowColor: copied ? colors.success : colors.primary,
-                          shadowOffset: { width: 0, height: 5 },
-                          shadowOpacity: 0.4,
-                          shadowRadius: 10,
-                          elevation: 8,
+                          shadowOffset: { width: 0, height: 6 },
+                          shadowOpacity: 0.45,
+                          shadowRadius: 12,
+                          elevation: 10,
                         },
                   ]}
                 >
                   <Feather
-                    name={copied ? "check" : "copy"}
-                    size={15}
+                    name={copied ? "check-circle" : "copy"}
+                    size={18}
                     color="#fff"
-                    style={{ marginRight: 6 }}
+                    style={{ marginRight: 8 }}
                   />
-                  <Text style={[modal.copyBtnText, { fontFamily: "Inter_700Bold" }]}>
+                  <Text style={[modal.copyBtnText, { fontFamily: "Inter_700Bold", fontSize: 16 }]}>
                     {copied ? "¡CLABE Copiada!" : "Copiar CLABE"}
                   </Text>
                 </View>
               </TouchableOpacity>
             </View>
-
-            <Divider colors={colors} />
-
-            {/* Concepto */}
-            <DataRow
-              label="Concepto de pago"
-              value={CLABE_CONCEPT_PHONE}
-              colors={colors}
-              icon="phone"
-              valueColor={colors.primary}
-            />
-          </View>
-
-          {/* ── Info tip ── */}
-          <View style={[modal.tip, { backgroundColor: colors.primary + "0D", borderRadius: 12, borderColor: colors.primary + "30", borderWidth: 1 }]}>
-            <Feather name="zap" size={13} color={colors.primary} />
-            <Text style={[modal.tipText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-              La transferencia SPEI se acredita en minutos. Usa exactamente el concepto indicado.
-            </Text>
           </View>
 
           {/* ── Close button ── */}
@@ -541,26 +520,14 @@ const modal = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    height: 44,
+    height: 52,
     paddingHorizontal: 20,
-    alignSelf: "flex-start",
+    alignSelf: "stretch",
   },
   copyBtnText: {
     color: "#fff",
     fontSize: 14,
     fontWeight: "700",
-  },
-  tip: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-    padding: 12,
-    marginBottom: 20,
-  },
-  tipText: {
-    fontSize: 12,
-    lineHeight: 18,
-    flex: 1,
   },
   closeBtn: {
     height: 52,
