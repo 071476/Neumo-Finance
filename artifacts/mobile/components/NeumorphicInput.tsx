@@ -5,7 +5,7 @@ import {
   Text,
   StyleSheet,
   Platform,
-  TouchableWithoutFeedback,
+  TouchableOpacity,
   Animated,
   ViewStyle,
 } from "react-native";
@@ -136,17 +136,29 @@ export function NeumorphicInput({
           autoCapitalize={autoCapitalize}
         />
         {secureTextEntry && (
-          <TouchableWithoutFeedback
+          <TouchableOpacity
             onPress={() => setShowPassword((p) => !p)}
+            activeOpacity={0.6}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <View style={styles.eyeWrap}>
+            <View
+              style={[
+                styles.eyeWrap,
+                {
+                  backgroundColor: showPassword
+                    ? colors.primary + "15"
+                    : "transparent",
+                  borderRadius: 10,
+                },
+              ]}
+            >
               <Feather
                 name={showPassword ? "eye-off" : "eye"}
-                size={18}
-                color={colors.mutedForeground}
+                size={19}
+                color={showPassword ? colors.primary : colors.mutedForeground}
               />
             </View>
-          </TouchableWithoutFeedback>
+          </TouchableOpacity>
         )}
       </Animated.View>
     </View>

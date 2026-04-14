@@ -146,11 +146,24 @@ export default function RegisterScreen() {
   };
 
   const simulateUpload = (doc: string, setter: (v: boolean) => void) => {
-    setLoadingDoc(doc);
-    setTimeout(() => {
-      setter(true);
-      setLoadingDoc(null);
-    }, 1500);
+    Alert.alert(
+      "Permiso de cámara",
+      "¿Permitir que FronteraPay tome fotos y grabe videos?",
+      [
+        { text: "No permitir", style: "cancel" },
+        {
+          text: "Permitir",
+          onPress: () => {
+            setLoadingDoc(doc);
+            setTimeout(() => {
+              setter(true);
+              setLoadingDoc(null);
+            }, 1500);
+          },
+        },
+      ],
+      { cancelable: false }
+    );
   };
 
   const handleBiometric = () => {
@@ -566,61 +579,143 @@ function StepHeader({ colors, icon, title, subtitle }: { colors: any; icon: keyo
 
 // ─── Doc Upload Card ──────────────────────────────────────────────────────────
 function DocUploadCard({ colors, icon, label, sublabel, done, loading, onPress }: any) {
-  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const [isPressed, setIsPressed] = useState(false);
 
   const handlePress = () => {
     if (done || loading) return;
-    Animated.sequence([
-      Animated.timing(scaleAnim, { toValue: 0.96, duration: 80, useNativeDriver: true }),
-      Animated.timing(scaleAnim, { toValue: 1, duration: 120, useNativeDriver: true }),
-    ]).start();
     onPress();
   };
 
+  const cardShadow = () => {
+    if (done) return {};
+    if (Platform.OS === "web") {
+      return {
+        // @ts-ignore
+        boxShadow: isPressed
+          ? `inset 5px 5px 12px ${colors.shadowDark}, inset -5px -5px 12px ${colors.shadowLight}`
+          : `8px 8px 18px ${colors.shadowDark}, -8px -8px 18px ${colors.shadowLight}`,
+      };
+    }
+    return isPressed
+      ? {
+          shadowColor: colors.shadowDark,
+          shadowOffset: { width: 2, height: 2 },
+          shadowOpacity: 0.12,
+          shadowRadius: 4,
+          elevation: 1,
+        }
+      : {
+          shadowColor: colors.shadowDark,
+          shadowOffset: { width: 8, height: 8 },
+          shadowOpacity: 0.42,
+          shadowRadius: 14,
+          elevation: 8,
+        };
+  };
+
   return (
-    <TouchableOpacity onPress={handlePress} activeOpacity={0.85}>
-      <Animated.View
+    <TouchableOpacity
+      onPressIn={() => !done && !loading && setIsPressed(true)}
+      onPressOut={() => setIsPressed(false)}
+      onPress={handlePress}
+      activeOpacity={1}
+      disabled={done}
+    >
+      <View
         style={[
           docStyles.card,
           {
-            backgroundColor: done ? colors.success + "10" : colors.background,
+            backgroundColor: done
+              ? colors.success + "10"
+              : isPressed
+              ? colors.background
+              : colors.background,
             borderRadius: 20,
             borderWidth: 1.5,
-            borderColor: done ? colors.success + "50" : "transparent",
-            transform: [{ scale: scaleAnim }],
+            borderColor: done
+              ? colors.success + "50"
+              : isPressed
+              ? colors.primary + "35"
+              : "transparent",
           },
-          !done &&
-            (Platform.OS === "web"
-              ? {
-                  // @ts-ignore
-                  boxShadow: `8px 8px 18px ${colors.shadowDark}, -8px -8px 18px ${colors.shadowLight}`,
-                }
-              : {
-                  shadowColor: colors.shadowDark,
-                  shadowOffset: { width: 8, height: 8 },
-                  shadowOpacity: 0.42,
-                  shadowRadius: 14,
-                  elevation: 8,
-                }),
+          cardShadow(),
         ]}
       >
-        <View style={[docStyles.iconBubble, { backgroundColor: done ? colors.success + "20" : colors.primary + "12", borderRadius: 18 }]}>
+        {/* Icon bubble — also sinks when pressed */}
+        <View
+          style={[
+            docStyles.iconBubble,
+            {
+              borderRadius: 18,
+              backgroundColor: done
+                ? colors.success + "20"
+                : isPressed
+                ? colors.primary + "22"
+                : colors.primary + "12",
+            },
+            isPressed && !done && Platform.OS === "web"
+              ? {
+                  // @ts-ignore
+                  boxShadow: `inset 3px 3px 7px ${colors.shadowDark}, inset -3px -3px 7px ${colors.shadowLight}`,
+                }
+              : {},
+          ]}
+        >
           {loading ? (
             <SpinnerIcon color={colors.primary} />
           ) : done ? (
             <Feather name="check" size={26} color={colors.success} />
           ) : (
-            <Feather name={icon} size={26} color={colors.primary} />
+            <Feather
+              name={icon}
+              size={26}
+              color={isPressed ? colors.primary : colors.primary}
+              style={{ opacity: isPressed ? 0.75 : 1 }}
+            />
           )}
         </View>
+
         <View style={docStyles.textCol}>
-          <Text style={[docStyles.label, { color: done ? colors.success : colors.foreground, fontFamily: "Inter_600SemiBold" }]}>{label}</Text>
-          <Text style={[docStyles.sublabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-            {loading ? "Subiendo..." : done ? "Subido correctamente ✓" : sublabel}
+          <Text
+            style={[
+              docStyles.label,
+              {
+                color: done ? colors.success : isPressed ? colors.primary : colors.foreground,
+                fontFamily: "Inter_600SemiBold",
+              },
+            ]}
+          >
+            {label}
+          </Text>
+          <Text
+            style={[docStyles.sublabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}
+          >
+            {loading
+              ? "Subiendo archivo..."
+              : done
+              ? "Subido correctamente ✓"
+              : isPressed
+              ? "Abriendo cámara..."
+              : sublabel}
           </Text>
         </View>
-        <View style={[docStyles.statusDot, { backgroundColor: done ? colors.success : colors.border, borderRadius: 10 }]} />
-      </Animated.View>
+
+        {/* Status indicator */}
+        <View
+          style={[
+            docStyles.statusDot,
+            {
+              backgroundColor: done
+                ? colors.success
+                : isPressed
+                ? colors.primary
+                : colors.border,
+              borderRadius: 10,
+              opacity: isPressed && !done ? 0.6 : 1,
+            },
+          ]}
+        />
+      </View>
     </TouchableOpacity>
   );
 }
