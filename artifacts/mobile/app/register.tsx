@@ -9,7 +9,9 @@ import {
   Platform,
   Animated,
   BackHandler,
+  AppState,
   Alert,
+  type AppStateStatus,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -854,16 +856,49 @@ function DocUploadCard({
   // Ref to the pre-mounted <input type="file"> DOM element (web only)
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // ── BackHandler: intercept hardware back while permission modal is open ──
-  // Returns true → Android does NOT propagate the back press to Expo/app shell
+  // ── BackHandler A: intercept hardware back while PERMISSION MODAL is open ─
+  // Explicit return true → Android does NOT propagate this press anywhere
   useEffect(() => {
     if (Platform.OS === "web" || !showPerm) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       setShowPerm(false);
-      return true; // eat the press — stay in FronteraPay
+      return true; // consumed — stay in FronteraPay
     });
     return () => sub.remove();
   }, [showPerm]);
+
+  // ── BackHandler B: intercept hardware back while CAMERA IS OPEN (loading) ─
+  // launchCameraAsync() is a native Activity; back inside the OS camera
+  // cancels the activity and resolves the promise. This JS-level guard
+  // catches any stray press that might reach the React Native layer and
+  // ensures Android never interprets it as "exit FronteraPay".
+  useEffect(() => {
+    if (Platform.OS === "web" || !loading) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      // Do NOT call setLoading(false) here — the promise's finally block handles it
+      return true; // consumed — block the press, camera handles its own closing
+    });
+    return () => sub.remove();
+  }, [loading]);
+
+  // ── AppState guard: app returned to foreground while camera was open ───────
+  // If the OS backgrounded FronteraPay while launchCameraAsync() was running
+  // (e.g. system sent us to Replit), and then the user comes back, the camera
+  // Activity is already gone. We detect this transition and reset loading so
+  // the DocUploadCard is not stuck in spinner state.
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const sub = AppState.addEventListener("change", (state: AppStateStatus) => {
+      if (state === "active" && loadingRef.current) {
+        // Came back to foreground while camera was supposedly open →
+        // the camera is gone, clean up loading
+        setLoading(false);
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   // ── Mount a persistent hidden file input on web ──────────────────────────
   useEffect(() => {

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -10,10 +10,12 @@ import {
   Animated,
   BackHandler,
   AppState,
+  Modal,
+  TouchableOpacity,
+  ActivityIndicator,
   type AppStateStatus,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import * as WebBrowser from "expo-web-browser";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
@@ -24,6 +26,14 @@ import { IntegrationCard } from "@/components/IntegrationCard";
 import { NeumorphicView } from "@/components/NeumorphicView";
 import { NeumorphicButton } from "@/components/NeumorphicButton";
 import { TransactionItem } from "@/components/TransactionItem";
+
+// ── WebView import (React Native only — web uses an <iframe> approach) ────
+let WebView: React.ComponentType<any> | null = null;
+if (Platform.OS !== "web") {
+  // Dynamic require so Metro doesn't error on web bundler
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  WebView = require("react-native-webview").WebView;
+}
 
 export default function WalletScreen() {
   const colors = useColors();
@@ -36,6 +46,57 @@ export default function WalletScreen() {
 
   const webTopInset = Platform.OS === "web" ? 67 : 0;
   const webBottomInset = Platform.OS === "web" ? 34 : 0;
+
+  // ── In-app store browser state ───────────────────────────────────────────
+  const [storeModal, setStoreModal] = useState<{
+    visible: boolean;
+    url: string;
+    name: string;
+  }>({ visible: false, url: "", name: "" });
+  const [webLoading, setWebLoading] = useState(false);
+
+  // Close the store modal (called by back-button AND close button)
+  const closeStore = useCallback(() => {
+    setStoreModal({ visible: false, url: "", name: "" });
+    setWebLoading(false);
+  }, []);
+
+  // ── BackHandler: hardware ← closes the in-app modal, NEVER the app ───────
+  useEffect(() => {
+    if (Platform.OS === "web" || !storeModal.visible) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      closeStore();
+      return true; // consumed — Android must NOT propagate this press
+    });
+    return () => sub.remove();
+  }, [storeModal.visible, closeStore]);
+
+  // ── AppState guard: if app was sent to background and returns, re-focus ──
+  // This handles the rare case where the OS forcibly backgrounds the app.
+  const lastActiveRef = useRef<"wallet" | "register">("wallet");
+  useEffect(() => {
+    lastActiveRef.current = "wallet";
+    const sub = AppState.addEventListener("change", (state: AppStateStatus) => {
+      if (state === "active") {
+        // App returned to foreground — if a modal was open, close it cleanly
+        if (storeModal.visible) closeStore();
+      }
+    });
+    return () => sub.remove();
+  }, [storeModal.visible, closeStore]);
+
+  // ── Open store in the in-app WebView Modal ────────────────────────────────
+  const openStore = (name: string, url: string) => {
+    showToastMsg(`Abriendo ${name}…`);
+    if (Platform.OS === "web") {
+      // Web: open in a new tab — no Modal needed
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    // Native: open inside our Modal (user NEVER leaves FronteraPay)
+    setWebLoading(true);
+    setStoreModal({ visible: true, url, name });
+  };
 
   const handleSend = () => {
     const val = parseFloat(sendAmount);
@@ -77,115 +138,46 @@ export default function WalletScreen() {
   ];
 
   const stores = [
-    { name: "Amazon USA",  icon: "package" as const,      color: "#FF9900", url: "https://www.amazon.com" },
-    { name: "Walmart USA", icon: "shopping-bag" as const,  color: "#0071CE", url: "https://www.walmart.com/?country=US" },
-    { name: "Best Buy USA",icon: "monitor" as const,       color: "#0046BE", url: "https://www.bestbuy.com" },
-    { name: "eBay USA",    icon: "tag" as const,           color: "#E53238", url: "https://www.ebay.com" },
+    { name: "Amazon USA",   icon: "package" as const,      color: "#FF9900", url: "https://www.amazon.com" },
+    { name: "Walmart USA",  icon: "shopping-bag" as const,  color: "#0071CE", url: "https://www.walmart.com/?country=US" },
+    { name: "Best Buy USA", icon: "monitor" as const,       color: "#0046BE", url: "https://www.bestbuy.com" },
+    { name: "eBay USA",     icon: "tag" as const,           color: "#E53238", url: "https://www.ebay.com" },
   ];
 
-  // ── Toast state ──────────────────────────────────────────────────────────
+  // ── Toast ─────────────────────────────────────────────────────────────────
   const [toastMsg, setToastMsg] = useState("");
   const toastAnim = useRef(new Animated.Value(0)).current;
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = (msg: string) => {
+  const showToastMsg = (msg: string) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     setToastMsg(msg);
-    Animated.timing(toastAnim, { toValue: 1, duration: 220, useNativeDriver: true }).start();
+    Animated.timing(toastAnim, {
+      toValue: 1,
+      duration: 220,
+      useNativeDriver: Platform.OS !== "web",
+    }).start();
     toastTimer.current = setTimeout(() => {
-      Animated.timing(toastAnim, { toValue: 0, duration: 300, useNativeDriver: true }).start();
+      Animated.timing(toastAnim, {
+        toValue: 0,
+        duration: 300,
+        useNativeDriver: Platform.OS !== "web",
+      }).start();
     }, 2200);
   };
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
-  // ── Browser guard refs (persist across renders without triggering re-renders) ──
-  const browserOpenRef    = useRef(false);
-  const backHandlerSub    = useRef<ReturnType<typeof BackHandler.addEventListener> | null>(null);
-  const appStateSub       = useRef<ReturnType<typeof AppState.addEventListener> | null>(null);
-
-  // Call this whenever the browser closes (promise resolved, back pressed, or app regains focus)
-  const cleanupBrowser = () => {
-    browserOpenRef.current = false;
-    backHandlerSub.current?.remove();
-    backHandlerSub.current = null;
-    appStateSub.current?.remove();
-    appStateSub.current = null;
-  };
-
-  // Cleanup everything on screen unmount
-  useEffect(() => () => cleanupBrowser(), []);
-
-  const openStore = (name: string, url: string) => {
-    showToast(`Abriendo ${name} en USA…`);
-    setTimeout(async () => {
-      // ── Web: open in a fresh tab (no BackHandler needed) ──────────────────
-      if (Platform.OS === "web") {
-        window.open(url, "_blank", "noopener,noreferrer");
-        return;
-      }
-
-      // ── Native (Android / iOS) ─────────────────────────────────────────────
-      browserOpenRef.current = true;
-
-      // 1. Intercept the hardware BACK button on Android.
-      //    Return true → consume the press (Android will NOT exit the app).
-      //    dismissBrowser() closes the Custom Tab and lets the promise resolve.
-      if (Platform.OS === "android") {
-        backHandlerSub.current = BackHandler.addEventListener(
-          "hardwareBackPress",
-          () => {
-            if (browserOpenRef.current) {
-              WebBrowser.dismissBrowser();
-              // cleanupBrowser() will be called when the promise resolves below
-              return true; // eat the back press — do NOT exit the app
-            }
-            return false;
-          }
-        );
-      }
-
-      // 2. AppState listener: if the app returns to foreground while the browser
-      //    was still open (e.g. user switched apps), clean up the guard state.
-      appStateSub.current = AppState.addEventListener(
-        "change",
-        (state: AppStateStatus) => {
-          if (state === "active" && browserOpenRef.current) {
-            // App is visible again — browser must have been dismissed externally
-            cleanupBrowser();
-          }
-        }
-      );
-
-      // 3. Open the in-app browser (Chrome Custom Tab on Android, SFSafariVC on iOS)
-      try {
-        await WebBrowser.openBrowserAsync(url, {
-          createTask:          false, // keep inside FronteraPay's task stack
-          showInRecents:       false, // do NOT appear as a separate recent app
-          dismissButtonStyle:  "close", // iOS "Done" button label
-          enableBarCollapsing: true,
-        });
-      } catch {
-        Alert.alert("Error", "No se pudo abrir la tienda. Verifica tu conexión.");
-      } finally {
-        // Promise resolved → browser is gone. Clean up regardless of how it closed.
-        cleanupBrowser();
-      }
-    }, 600);
-  };
-
   const externalPayments = [
     { name: "PayPal", icon: "dollar-sign" as const, color: "#003087" },
-    { name: "Upwork", icon: "briefcase" as const, color: "#14A800" },
-    { name: "Etsy", icon: "gift" as const, color: "#F56400" },
+    { name: "Upwork", icon: "briefcase" as const,   color: "#14A800" },
+    { name: "Etsy",   icon: "gift" as const,         color: "#F56400" },
   ];
 
   const recentWalletTx = transactions.filter(
-    (tx) =>
-      tx.type === "send" || tx.type === "receive" || tx.type === "purchase"
+    (tx) => tx.type === "send" || tx.type === "receive" || tx.type === "purchase"
   );
 
-  const toastOpacity = toastAnim;
   const toastTranslateY = toastAnim.interpolate({
     inputRange: [0, 1],
     outputRange: [20, 0],
@@ -193,21 +185,19 @@ export default function WalletScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
-      {/* ── Store Toast ─────────────────────────────────────────────────── */}
+
+      {/* ── Toast ─────────────────────────────────────────────────────── */}
       <Animated.View
         pointerEvents="none"
         style={[
           styles.toast,
           {
-            opacity: toastOpacity,
+            opacity: toastAnim,
             transform: [{ translateY: toastTranslateY }],
             bottom: insets.bottom + 90,
           },
           Platform.OS === "web"
-            ? {
-                // @ts-ignore
-                boxShadow: "0 8px 28px rgba(0,0,0,0.22)",
-              }
+            ? ({ boxShadow: "0 8px 28px rgba(0,0,0,0.22)" } as any)
             : {
                 shadowColor: "#000",
                 shadowOffset: { width: 0, height: 6 },
@@ -221,6 +211,66 @@ export default function WalletScreen() {
         <Text style={styles.toastText}>{toastMsg}</Text>
       </Animated.View>
 
+      {/* ── In-app Store Browser Modal ────────────────────────────────── */}
+      {Platform.OS !== "web" && WebView && (
+        <Modal
+          visible={storeModal.visible}
+          animationType="slide"
+          onRequestClose={closeStore}   // hardware back → closes Modal
+          statusBarTranslucent
+        >
+          {/* Header bar */}
+          <View style={[styles.browserBar, { paddingTop: insets.top + 8 }]}>
+            <TouchableOpacity
+              onPress={closeStore}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              style={styles.browserClose}
+            >
+              <Feather name="x" size={20} color="#fff" />
+            </TouchableOpacity>
+            <View style={styles.browserTitleWrap}>
+              <Text style={styles.browserTitle} numberOfLines={1}>
+                {storeModal.name}
+              </Text>
+              <Text style={styles.browserUrl} numberOfLines={1}>
+                {storeModal.url.replace(/^https?:\/\//, "")}
+              </Text>
+            </View>
+            <View style={{ width: 36 }} />
+          </View>
+
+          {/* Loading bar */}
+          {webLoading && (
+            <View style={styles.webLoadingBar}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={[styles.webLoadingText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+                Cargando tienda…
+              </Text>
+            </View>
+          )}
+
+          {/* WebView — stays inside FronteraPay, back button closes Modal */}
+          <WebView
+            source={{ uri: storeModal.url }}
+            style={styles.webview}
+            onLoadStart={() => setWebLoading(true)}
+            onLoadEnd={() => setWebLoading(false)}
+            onError={() => {
+              setWebLoading(false);
+              Alert.alert("Sin conexión", "Verifica tu conexión e intenta de nuevo.", [
+                { text: "Cerrar", onPress: closeStore },
+              ]);
+            }}
+            javaScriptEnabled
+            domStorageEnabled
+            startInLoadingState={false}
+            // Prevent the WebView from navigating away to external apps
+            setSupportMultipleWindows={false}
+          />
+        </Modal>
+      )}
+
+      {/* ── Main scroll ─────────────────────────────────────────────────── */}
       <ScrollView
         style={[styles.container, { backgroundColor: colors.background }]}
         contentContainerStyle={{
@@ -230,179 +280,158 @@ export default function WalletScreen() {
         }}
         showsVerticalScrollIndicator={false}
       >
-      <Text
-        style={[
-          styles.title,
-          { color: colors.foreground, fontFamily: "Inter_700Bold" },
-        ]}
-      >
-        Billetera
-      </Text>
+        <Text
+          style={[
+            styles.title,
+            { color: colors.foreground, fontFamily: "Inter_700Bold" },
+          ]}
+        >
+          Billetera
+        </Text>
 
-      <DigitalCard
-        cardNumber={user.cardNumber}
-        holderName={user.name}
-        usdBalance={usdBalance}
-        mxnBalance={mxnBalance}
-      />
-
-      <View style={styles.section}>
-        <ActionGrid items={walletActions} columns={3} />
-      </View>
-
-      {showSend && (
-        <NeumorphicView style={styles.formCard} inset>
-          <Text
-            style={[
-              styles.formLabel,
-              { color: colors.foreground, fontFamily: "Inter_600SemiBold" },
-            ]}
-          >
-            Enviar dinero (P2P)
-          </Text>
-          <TextInput
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.background,
-                color: colors.foreground,
-                borderColor: colors.border,
-                borderRadius: colors.radius,
-                fontFamily: "Inter_400Regular",
-              },
-            ]}
-            placeholder="Numero de tarjeta o cuenta"
-            placeholderTextColor={colors.mutedForeground}
-          />
-          <TextInput
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.background,
-                color: colors.foreground,
-                borderColor: colors.border,
-                borderRadius: colors.radius,
-                fontFamily: "Inter_400Regular",
-              },
-            ]}
-            value={sendAmount}
-            onChangeText={setSendAmount}
-            keyboardType="numeric"
-            placeholder="Monto"
-            placeholderTextColor={colors.mutedForeground}
-          />
-          <View style={styles.currencyRow}>
-            <NeumorphicButton
-              title="MXN"
-              onPress={() => setSendCurrency("MXN")}
-              color={sendCurrency === "MXN" ? colors.destructive : undefined}
-              textColor={
-                sendCurrency === "MXN"
-                  ? colors.destructiveForeground
-                  : colors.foreground
-              }
-              size="small"
-              style={styles.currencyBtn}
-            />
-            <NeumorphicButton
-              title="USD"
-              onPress={() => setSendCurrency("USD")}
-              color={sendCurrency === "USD" ? colors.primary : undefined}
-              textColor={
-                sendCurrency === "USD"
-                  ? colors.primaryForeground
-                  : colors.foreground
-              }
-              size="small"
-              style={styles.currencyBtn}
-            />
-          </View>
-          <NeumorphicButton
-            title="Enviar"
-            onPress={handleSend}
-            color={colors.primary}
-            textColor={colors.primaryForeground}
-            fullWidth
-            icon="send"
-          />
-        </NeumorphicView>
-      )}
-
-      {showReceive && (
-        <NeumorphicView style={styles.formCard} inset>
-          <Text
-            style={[
-              styles.formLabel,
-              { color: colors.foreground, fontFamily: "Inter_600SemiBold" },
-            ]}
-          >
-            Datos para recibir
-          </Text>
-          <View style={styles.infoRow}>
-            <Text
-              style={[styles.infoLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}
-            >
-              Tarjeta
-            </Text>
-            <Text
-              style={[styles.infoValue, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}
-            >
-              {user.cardNumber}
-            </Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text
-              style={[styles.infoLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}
-            >
-              Cuenta
-            </Text>
-            <Text
-              style={[styles.infoValue, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}
-            >
-              {user.accountNumber}
-            </Text>
-          </View>
-        </NeumorphicView>
-      )}
-
-      <SectionHeader title="Comprar en" subtitle="Tiendas disponibles" />
-      <View style={styles.storeGrid}>
-        {stores.map((store) => (
-          <View key={store.name} style={styles.storeItem}>
-            <IntegrationCard
-              name={store.name}
-              icon={store.icon}
-              color={store.color}
-              onPress={() => openStore(store.name, store.url)}
-            />
-          </View>
-        ))}
-      </View>
-
-      <SectionHeader
-        title="Recibir pagos"
-        subtitle="Plataformas externas"
-      />
-      {externalPayments.map((payment) => (
-        <IntegrationCard
-          key={payment.name}
-          name={payment.name}
-          icon={payment.icon}
-          color={payment.color}
-          onPress={() =>
-            Alert.alert(payment.name, "Proximamente disponible")
-          }
+        <DigitalCard
+          cardNumber={user.cardNumber}
+          holderName={user.name}
+          usdBalance={usdBalance}
+          mxnBalance={mxnBalance}
         />
-      ))}
 
-      {recentWalletTx.length > 0 && (
-        <>
-          <SectionHeader title="Historial" subtitle="Billetera" />
-          {recentWalletTx.map((tx) => (
-            <TransactionItem key={tx.id} transaction={tx} />
+        <View style={styles.section}>
+          <ActionGrid items={walletActions} columns={3} />
+        </View>
+
+        {showSend && (
+          <NeumorphicView style={styles.formCard} inset>
+            <Text
+              style={[
+                styles.formLabel,
+                { color: colors.foreground, fontFamily: "Inter_600SemiBold" },
+              ]}
+            >
+              Enviar dinero (P2P)
+            </Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.background,
+                  color: colors.foreground,
+                  borderColor: colors.border,
+                  borderRadius: colors.radius,
+                  fontFamily: "Inter_400Regular",
+                },
+              ]}
+              placeholder="Numero de tarjeta o cuenta"
+              placeholderTextColor={colors.mutedForeground}
+            />
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.background,
+                  color: colors.foreground,
+                  borderColor: colors.border,
+                  borderRadius: colors.radius,
+                  fontFamily: "Inter_400Regular",
+                },
+              ]}
+              value={sendAmount}
+              onChangeText={setSendAmount}
+              keyboardType="numeric"
+              placeholder="Monto"
+              placeholderTextColor={colors.mutedForeground}
+            />
+            <View style={styles.currencyRow}>
+              <NeumorphicButton
+                title="MXN"
+                onPress={() => setSendCurrency("MXN")}
+                color={sendCurrency === "MXN" ? colors.destructive : undefined}
+                textColor={sendCurrency === "MXN" ? colors.destructiveForeground : colors.foreground}
+                size="small"
+                style={styles.currencyBtn}
+              />
+              <NeumorphicButton
+                title="USD"
+                onPress={() => setSendCurrency("USD")}
+                color={sendCurrency === "USD" ? colors.primary : undefined}
+                textColor={sendCurrency === "USD" ? colors.primaryForeground : colors.foreground}
+                size="small"
+                style={styles.currencyBtn}
+              />
+            </View>
+            <NeumorphicButton
+              title="Enviar"
+              onPress={handleSend}
+              color={colors.primary}
+              textColor={colors.primaryForeground}
+              fullWidth
+              icon="send"
+            />
+          </NeumorphicView>
+        )}
+
+        {showReceive && (
+          <NeumorphicView style={styles.formCard} inset>
+            <Text
+              style={[
+                styles.formLabel,
+                { color: colors.foreground, fontFamily: "Inter_600SemiBold" },
+              ]}
+            >
+              Datos para recibir
+            </Text>
+            <View style={styles.infoRow}>
+              <Text style={[styles.infoLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+                Tarjeta
+              </Text>
+              <Text style={[styles.infoValue, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
+                {user.cardNumber}
+              </Text>
+            </View>
+            <View style={styles.infoRow}>
+              <Text style={[styles.infoLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+                Cuenta
+              </Text>
+              <Text style={[styles.infoValue, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
+                {user.accountNumber}
+              </Text>
+            </View>
+          </NeumorphicView>
+        )}
+
+        <SectionHeader title="Comprar en" subtitle="Tiendas disponibles" />
+        <View style={styles.storeGrid}>
+          {stores.map((store) => (
+            <View key={store.name} style={styles.storeItem}>
+              <IntegrationCard
+                name={store.name}
+                icon={store.icon}
+                color={store.color}
+                onPress={() => openStore(store.name, store.url)}
+              />
+            </View>
           ))}
-        </>
-      )}
+        </View>
+
+        <SectionHeader title="Recibir pagos" subtitle="Plataformas externas" />
+        {externalPayments.map((payment) => (
+          <IntegrationCard
+            key={payment.name}
+            name={payment.name}
+            icon={payment.icon}
+            color={payment.color}
+            onPress={() => Alert.alert(payment.name, "Proximamente disponible")}
+          />
+        ))}
+
+        {recentWalletTx.length > 0 && (
+          <>
+            <SectionHeader title="Historial" subtitle="Billetera" />
+            {recentWalletTx.map((tx) => (
+              <TransactionItem key={tx.id} transaction={tx} />
+            ))}
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -416,6 +445,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+
+  // ── Toast ──────────────────────────────────────────────────────────────────
   toast: {
     position: "absolute",
     left: 24,
@@ -434,6 +465,54 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_500Medium",
     flex: 1,
   },
+
+  // ── In-app browser chrome ──────────────────────────────────────────────────
+  browserBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#1a1a2e",
+    paddingBottom: 12,
+    paddingHorizontal: 16,
+  },
+  browserClose: {
+    width: 36,
+    height: 36,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  browserTitleWrap: {
+    flex: 1,
+    alignItems: "center",
+  },
+  browserTitle: {
+    color: "#fff",
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+  },
+  browserUrl: {
+    color: "rgba(255,255,255,0.55)",
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    marginTop: 1,
+  },
+  webLoadingBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    gap: 10,
+    backgroundColor: "#f3f6fb",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(0,0,0,0.06)",
+  },
+  webLoadingText: {
+    fontSize: 13,
+  },
+  webview: {
+    flex: 1,
+  },
+
+  // ── Main content ───────────────────────────────────────────────────────────
   title: {
     fontSize: 28,
     fontWeight: "700",
