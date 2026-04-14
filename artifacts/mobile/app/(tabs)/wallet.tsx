@@ -8,6 +8,9 @@ import {
   Platform,
   Alert,
   Animated,
+  BackHandler,
+  AppState,
+  type AppStateStatus,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
@@ -96,20 +99,78 @@ export default function WalletScreen() {
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
+  // ── Browser guard refs (persist across renders without triggering re-renders) ──
+  const browserOpenRef    = useRef(false);
+  const backHandlerSub    = useRef<ReturnType<typeof BackHandler.addEventListener> | null>(null);
+  const appStateSub       = useRef<ReturnType<typeof AppState.addEventListener> | null>(null);
+
+  // Call this whenever the browser closes (promise resolved, back pressed, or app regains focus)
+  const cleanupBrowser = () => {
+    browserOpenRef.current = false;
+    backHandlerSub.current?.remove();
+    backHandlerSub.current = null;
+    appStateSub.current?.remove();
+    appStateSub.current = null;
+  };
+
+  // Cleanup everything on screen unmount
+  useEffect(() => () => cleanupBrowser(), []);
+
   const openStore = (name: string, url: string) => {
     showToast(`Abriendo ${name} en USA…`);
-    setTimeout(() => {
-      WebBrowser.openBrowserAsync(url, {
-        // Android: createTask:false keeps the browser INSIDE the app's task
-        // so pressing ← regresa directo a FronteraPay sin salir
-        createTask: false,
-        // iOS: botón "Listo" arriba a la derecha
-        dismissButtonStyle: "close",
-        // Permite colapsar la barra de dirección al hacer scroll
-        enableBarCollapsing: true,
-      }).catch(() =>
-        Alert.alert("Error", "No se pudo abrir la tienda. Verifica tu conexión.")
+    setTimeout(async () => {
+      // ── Web: open in a fresh tab (no BackHandler needed) ──────────────────
+      if (Platform.OS === "web") {
+        window.open(url, "_blank", "noopener,noreferrer");
+        return;
+      }
+
+      // ── Native (Android / iOS) ─────────────────────────────────────────────
+      browserOpenRef.current = true;
+
+      // 1. Intercept the hardware BACK button on Android.
+      //    Return true → consume the press (Android will NOT exit the app).
+      //    dismissBrowser() closes the Custom Tab and lets the promise resolve.
+      if (Platform.OS === "android") {
+        backHandlerSub.current = BackHandler.addEventListener(
+          "hardwareBackPress",
+          () => {
+            if (browserOpenRef.current) {
+              WebBrowser.dismissBrowser();
+              // cleanupBrowser() will be called when the promise resolves below
+              return true; // eat the back press — do NOT exit the app
+            }
+            return false;
+          }
+        );
+      }
+
+      // 2. AppState listener: if the app returns to foreground while the browser
+      //    was still open (e.g. user switched apps), clean up the guard state.
+      appStateSub.current = AppState.addEventListener(
+        "change",
+        (state: AppStateStatus) => {
+          if (state === "active" && browserOpenRef.current) {
+            // App is visible again — browser must have been dismissed externally
+            cleanupBrowser();
+          }
+        }
       );
+
+      // 3. Open the in-app browser (Chrome Custom Tab on Android, SFSafariVC on iOS)
+      try {
+        await WebBrowser.openBrowserAsync(url, {
+          createTask:          false, // keep inside FronteraPay's task stack
+          showInRecents:       false, // do NOT appear as a separate recent app
+          dismissButtonStyle:  "close", // iOS "Done" button label
+          enableBarCollapsing: true,
+        });
+      } catch {
+        Alert.alert("Error", "No se pudo abrir la tienda. Verifica tu conexión.");
+      } finally {
+        // Promise resolved → browser is gone. Clean up regardless of how it closed.
+        cleanupBrowser();
+      }
     }, 600);
   };
 
