@@ -5,8 +5,8 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Modal,
   Platform,
-  Alert,
   Animated,
 } from "react-native";
 import { router } from "expo-router";
@@ -575,63 +575,65 @@ function DocUploadCard({
 }) {
   const [isPressed, setIsPressed] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [showPerm, setShowPerm] = useState(false);
+  // Ref to the pre-mounted <input type="file"> DOM element (web only)
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // ── Open the real OS file/camera picker (web) ──
-  const openPicker = () => {
-    if (Platform.OS === "web") {
-      // Build a hidden <input type="file"> and click it
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "image/*";
-      // @ts-ignore — capture attr is valid HTML but not in TS lib
-      input.capture = captureMode;
-      input.style.cssText = "position:fixed;opacity:0;pointer-events:none;";
-      document.body.appendChild(input);
+  // ── Mount a persistent hidden file input on web ──────────────────────────
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const el = document.createElement("input");
+    el.type = "file";
+    el.accept = "image/*";
+    // @ts-ignore — `capture` is valid HTML but absent from TS lib types
+    el.capture = captureMode;
+    el.setAttribute("style", [
+      "position:fixed",
+      "top:0",
+      "left:0",
+      "width:1px",
+      "height:1px",
+      "opacity:0",
+      "pointer-events:none",
+    ].join(";"));
+    document.body.appendChild(el);
+    inputRef.current = el;
 
-      input.onchange = () => {
-        document.body.removeChild(input);
-        if (input.files && input.files.length > 0) {
-          setLoading(true);
-          setTimeout(() => {
-            setLoading(false);
-            onComplete();
-          }, 1400);
-        }
-      };
-
-      // Clean up if user cancels (focus returns to window)
-      const cleanup = () => {
+    const handleChange = () => {
+      if (el.files && el.files.length > 0) {
+        setLoading(true);
         setTimeout(() => {
-          if (document.body.contains(input)) {
-            document.body.removeChild(input);
-          }
-          window.removeEventListener("focus", cleanup);
-        }, 500);
-      };
-      window.addEventListener("focus", cleanup, { once: true });
+          setLoading(false);
+          onComplete();
+          // Reset so same file can be re-selected
+          el.value = "";
+        }, 1200);
+      }
+    };
+    el.addEventListener("change", handleChange);
 
-      input.click();
+    return () => {
+      el.removeEventListener("change", handleChange);
+      if (document.body.contains(el)) document.body.removeChild(el);
+    };
+  }, []);
+
+  // ── Called by the "Permitir" button INSIDE the Modal ────────────────────
+  // This runs synchronously within a real user tap — mobile browsers allow it.
+  const onPermit = () => {
+    setShowPerm(false);
+    if (Platform.OS === "web" && inputRef.current) {
+      inputRef.current.click(); // ← direct click from user gesture, never blocked
     } else {
-      // Native: simulate a successful capture
+      // Native Expo Go: simulate capture
       setLoading(true);
-      setTimeout(() => {
-        setLoading(false);
-        onComplete();
-      }, 1400);
+      setTimeout(() => { setLoading(false); onComplete(); }, 1200);
     }
   };
 
-  // ── Ask permission then open picker ──
   const handlePress = () => {
     if (done || loading) return;
-    Alert.alert(
-      "Acceso a cámara",
-      "FronteraPay solicita acceso a la cámara para validación de identidad.",
-      [
-        { text: "Cancelar", style: "cancel" },
-        { text: "Continuar", onPress: openPicker },
-      ]
-    );
+    setShowPerm(true); // show our permission modal
   };
 
   const cardShadow = (): object => {
@@ -658,85 +660,158 @@ function DocUploadCard({
     : sublabel;
 
   return (
-    <TouchableOpacity
-      onPressIn={() => !done && !loading && setIsPressed(true)}
-      onPressOut={() => setIsPressed(false)}
-      onPress={handlePress}
-      activeOpacity={1}
-      disabled={done || loading}
-    >
-      <View
-        style={[
-          docStyles.card,
-          {
-            backgroundColor: done ? colors.success + "10" : colors.background,
-            borderRadius: 20,
-            borderWidth: 1.5,
-            borderColor: done
-              ? colors.success + "50"
-              : isPressed
-              ? colors.primary + "40"
-              : "transparent",
-          },
-          cardShadow(),
-        ]}
+    <>
+      {/* ── Permission Modal ─────────────────────────────────────────────── */}
+      <Modal
+        visible={showPerm}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPerm(false)}
       >
-        {/* Icon bubble — sinks when pressed (inset) */}
-        <View
-          style={[
-            docStyles.iconBubble,
-            {
-              borderRadius: 18,
-              backgroundColor: done
-                ? colors.success + "20"
-                : isPressed
-                ? colors.primary + "20"
-                : colors.primary + "12",
-            },
-            !done && isPressed && Platform.OS === "web"
-              ? {
-                  // @ts-ignore
-                  boxShadow: `inset 3px 3px 7px ${colors.shadowDark}, inset -3px -3px 7px ${colors.shadowLight}`,
-                }
-              : {},
-          ]}
-        >
-          {loading ? (
-            <SpinnerIcon color={colors.primary} />
-          ) : done ? (
-            <Feather name="check" size={26} color={colors.success} />
-          ) : (
-            <Feather name={icon} size={26} color={colors.primary} style={{ opacity: isPressed ? 0.7 : 1 }} />
-          )}
-        </View>
-
-        <View style={docStyles.textCol}>
-          <Text
+        <View style={permStyles.backdrop}>
+          <View
             style={[
-              docStyles.label,
-              { color: done ? colors.success : isPressed ? colors.primary : colors.foreground, fontFamily: "Inter_600SemiBold" },
+              permStyles.sheet,
+              { backgroundColor: colors.background, borderRadius: 28 },
+              Platform.OS === "web"
+                ? {
+                    // @ts-ignore
+                    boxShadow: `0 20px 60px rgba(0,0,0,0.25), 12px 12px 28px ${colors.shadowDark}, -12px -12px 28px ${colors.shadowLight}`,
+                  }
+                : {
+                    shadowColor: "#000",
+                    shadowOffset: { width: 0, height: 16 },
+                    shadowOpacity: 0.28,
+                    shadowRadius: 28,
+                    elevation: 20,
+                  },
             ]}
           >
-            {label}
-          </Text>
-          <Text style={[docStyles.sublabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-            {sublabelText}
-          </Text>
-        </View>
+            {/* Camera icon bubble */}
+            <View style={[permStyles.iconRing, { backgroundColor: colors.primary + "15", borderRadius: 40 }]}>
+              <Feather name="camera" size={32} color={colors.primary} />
+            </View>
 
-        {/* Status dot */}
+            <Text style={[permStyles.title, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>
+              Acceso a cámara
+            </Text>
+            <Text style={[permStyles.body, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+              FronteraPay solicita acceso a la cámara para validación de identidad.
+            </Text>
+
+            {/* Buttons */}
+            <View style={permStyles.btnRow}>
+              {/* Cancelar — neumorphic raised */}
+              <TouchableOpacity
+                onPress={() => setShowPerm(false)}
+                activeOpacity={0.8}
+                style={{ flex: 1 }}
+              >
+                <View
+                  style={[
+                    permStyles.btn,
+                    { backgroundColor: colors.background, borderRadius: 16 },
+                    Platform.OS === "web"
+                      ? {
+                          // @ts-ignore
+                          boxShadow: `6px 6px 14px ${colors.shadowDark}, -6px -6px 14px ${colors.shadowLight}`,
+                        }
+                      : { shadowColor: colors.shadowDark, shadowOffset: { width: 6, height: 6 }, shadowOpacity: 0.35, shadowRadius: 10, elevation: 6 },
+                  ]}
+                >
+                  <Text style={[permStyles.btnTextCancel, { color: colors.mutedForeground, fontFamily: "Inter_600SemiBold" }]}>
+                    Cancelar
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              {/* Permitir — primary filled */}
+              <TouchableOpacity
+                onPress={onPermit}   // ← real user tap → input.click() works on mobile
+                activeOpacity={0.85}
+                style={{ flex: 1 }}
+              >
+                <View
+                  style={[
+                    permStyles.btn,
+                    { backgroundColor: colors.primary, borderRadius: 16 },
+                    Platform.OS === "web"
+                      ? {
+                          // @ts-ignore
+                          boxShadow: `6px 6px 16px ${colors.shadowDark}, -4px -4px 10px ${colors.shadowLight}, 0 4px 18px ${colors.primary}55`,
+                        }
+                      : { shadowColor: colors.primary, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 12, elevation: 8 },
+                  ]}
+                >
+                  <Feather name="camera" size={15} color="#fff" style={{ marginRight: 6 }} />
+                  <Text style={[permStyles.btnTextAllow, { fontFamily: "Inter_700Bold" }]}>
+                    Permitir
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Card ──────────────────────────────────────────────────────────── */}
+      <TouchableOpacity
+        onPressIn={() => !done && !loading && setIsPressed(true)}
+        onPressOut={() => setIsPressed(false)}
+        onPress={handlePress}
+        activeOpacity={1}
+        disabled={done || loading}
+      >
         <View
           style={[
-            docStyles.statusDot,
+            docStyles.card,
             {
-              backgroundColor: done ? colors.success : isPressed ? colors.primary : colors.border,
-              borderRadius: 10,
-              opacity: isPressed && !done ? 0.65 : 1,
+              backgroundColor: done ? colors.success + "10" : colors.background,
+              borderRadius: 20,
+              borderWidth: 1.5,
+              borderColor: done ? colors.success + "50" : isPressed ? colors.primary + "40" : "transparent",
             },
+            cardShadow(),
           ]}
-        />
-      </View>
-    </TouchableOpacity>
+        >
+          {/* Icon bubble — sinks when pressed */}
+          <View
+            style={[
+              docStyles.iconBubble,
+              {
+                borderRadius: 18,
+                backgroundColor: done ? colors.success + "20" : isPressed ? colors.primary + "20" : colors.primary + "12",
+              },
+              !done && isPressed && Platform.OS === "web"
+                ? {
+                    // @ts-ignore
+                    boxShadow: `inset 3px 3px 7px ${colors.shadowDark}, inset -3px -3px 7px ${colors.shadowLight}`,
+                  }
+                : {},
+            ]}
+          >
+            {loading ? (
+              <SpinnerIcon color={colors.primary} />
+            ) : done ? (
+              <Feather name="check" size={26} color={colors.success} />
+            ) : (
+              <Feather name={icon} size={26} color={colors.primary} style={{ opacity: isPressed ? 0.7 : 1 }} />
+            )}
+          </View>
+
+          <View style={docStyles.textCol}>
+            <Text style={[docStyles.label, { color: done ? colors.success : isPressed ? colors.primary : colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
+              {label}
+            </Text>
+            <Text style={[docStyles.sublabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+              {sublabelText}
+            </Text>
+          </View>
+
+          <View style={[docStyles.statusDot, { backgroundColor: done ? colors.success : isPressed ? colors.primary : colors.border, borderRadius: 10, opacity: isPressed && !done ? 0.65 : 1 }]} />
+        </View>
+      </TouchableOpacity>
+    </>
   );
 }
 
@@ -873,4 +948,62 @@ const s4styles = StyleSheet.create({
   tipsRow: { flexDirection: "row", gap: 12, marginTop: 16, paddingHorizontal: 4, width: "100%" },
   tipCard: { flex: 1, alignItems: "center", paddingVertical: 16, gap: 8 },
   tipText: { fontSize: 11, fontWeight: "500", textAlign: "center" },
+});
+
+const permStyles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 28,
+  },
+  sheet: {
+    width: "100%",
+    maxWidth: 360,
+    alignItems: "center",
+    paddingTop: 36,
+    paddingBottom: 28,
+    paddingHorizontal: 28,
+  },
+  iconRing: {
+    width: 76,
+    height: 76,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 18,
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: "700",
+    marginBottom: 10,
+    textAlign: "center",
+  },
+  body: {
+    fontSize: 14,
+    lineHeight: 22,
+    textAlign: "center",
+    marginBottom: 28,
+  },
+  btnRow: {
+    flexDirection: "row",
+    gap: 12,
+    width: "100%",
+  },
+  btn: {
+    height: 50,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+  },
+  btnTextCancel: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  btnTextAllow: {
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "700",
+  },
 });
