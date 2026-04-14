@@ -7,10 +7,10 @@ import {
   TextInput,
   Platform,
   Alert,
-  Linking,
   Animated,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import * as WebBrowser from "expo-web-browser";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
@@ -75,7 +75,7 @@ export default function WalletScreen() {
 
   const stores = [
     { name: "Amazon USA",  icon: "package" as const,      color: "#FF9900", url: "https://www.amazon.com" },
-    { name: "Walmart USA", icon: "shopping-bag" as const,  color: "#0071CE", url: "https://www.walmart.com" },
+    { name: "Walmart USA", icon: "shopping-bag" as const,  color: "#0071CE", url: "https://www.walmart.com/?country=US" },
     { name: "Best Buy USA",icon: "monitor" as const,       color: "#0046BE", url: "https://www.bestbuy.com" },
     { name: "eBay USA",    icon: "tag" as const,           color: "#E53238", url: "https://www.ebay.com" },
   ];
@@ -99,9 +99,18 @@ export default function WalletScreen() {
   const openStore = (name: string, url: string) => {
     showToast(`Abriendo ${name} en USA…`);
     setTimeout(() => {
-      Linking.openURL(url).catch(() =>
-        Alert.alert("Error", "No se pudo abrir la tienda. Verifica tu conexión.")
-      );
+      if (Platform.OS === "web") {
+        // Force a fresh external tab — bypasses any in-app cookies/session
+        window.open(url, "_blank", "noopener,noreferrer");
+      } else {
+        // Native: opens in the OS in-app browser (fresh context, no app cookies)
+        WebBrowser.openBrowserAsync(url, {
+          dismissButtonStyle: "close",
+          enableBarCollapsing: true,
+        }).catch(() =>
+          Alert.alert("Error", "No se pudo abrir la tienda. Verifica tu conexión.")
+        );
+      }
     }, 600);
   };
 
