@@ -1,12 +1,12 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   Platform,
-  Alert,
 } from "react-native";
+import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useColors } from "@/hooks/useColors";
@@ -19,76 +19,20 @@ import { AnimatedSwitch } from "@/components/AnimatedSwitch";
 export default function ProfileScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { user, isLoggedIn, login, logout, toggleNotifications } = useApp();
+  const { user, isLoggedIn, logout, toggleNotifications } = useApp();
   const [twoFaEnabled, setTwoFaEnabled] = useState(false);
 
   const webTopInset = Platform.OS === "web" ? 67 : 0;
   const webBottomInset = Platform.OS === "web" ? 34 : 0;
 
+  useEffect(() => {
+    if (!isLoggedIn) {
+      router.replace("/login");
+    }
+  }, [isLoggedIn]);
+
   if (!isLoggedIn) {
-    return (
-      <View
-        style={[
-          styles.loginContainer,
-          {
-            backgroundColor: colors.background,
-            paddingTop: insets.top + webTopInset + 40,
-          },
-        ]}
-      >
-        <NeumorphicView style={styles.loginCard} intensity="strong">
-          <View
-            style={[
-              styles.lockCircle,
-              { backgroundColor: colors.primary + "15", borderRadius: 40 },
-            ]}
-          >
-            <Feather name="lock" size={40} color={colors.primary} />
-          </View>
-          <Text
-            style={[
-              styles.loginTitle,
-              { color: colors.foreground, fontFamily: "Inter_700Bold" },
-            ]}
-          >
-            Iniciar Sesion
-          </Text>
-          <Text
-            style={[
-              styles.loginSubtitle,
-              { color: colors.mutedForeground, fontFamily: "Inter_400Regular" },
-            ]}
-          >
-            Accede a tu cuenta de forma segura
-          </Text>
-
-          <NeumorphicButton
-            title="Huella digital"
-            icon="smartphone"
-            onPress={() => {
-              Alert.alert("Biometrico", "Autenticacion simulada exitosa");
-              login();
-            }}
-            color={colors.primary}
-            textColor={colors.primaryForeground}
-            fullWidth
-            size="large"
-            style={styles.loginBtn}
-          />
-
-          <NeumorphicButton
-            title="Correo y contrasena"
-            icon="mail"
-            onPress={() => {
-              login();
-            }}
-            fullWidth
-            size="large"
-            style={styles.loginBtn}
-          />
-        </NeumorphicView>
-      </View>
-    );
+    return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   }
 
   return (
@@ -314,34 +258,6 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  loginContainer: {
-    flex: 1,
-    paddingHorizontal: 20,
-  },
-  loginCard: {
-    padding: 32,
-    alignItems: "center",
-  },
-  lockCircle: {
-    width: 80,
-    height: 80,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-  },
-  loginTitle: {
-    fontSize: 24,
-    fontWeight: "700",
-    marginBottom: 6,
-  },
-  loginSubtitle: {
-    fontSize: 14,
-    marginBottom: 32,
-    textAlign: "center",
-  },
-  loginBtn: {
-    marginBottom: 12,
   },
   title: {
     fontSize: 28,
