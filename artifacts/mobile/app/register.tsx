@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   View,
   Text,
@@ -7,322 +7,755 @@ import {
   TouchableOpacity,
   Platform,
   Alert,
+  Animated,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { NeumorphicInput } from "@/components/NeumorphicInput";
-import { NeumorphicButton } from "@/components/NeumorphicButton";
+
+const TOTAL_STEPS = 4;
+
+const STEP_META: Array<{ label: string; icon: keyof typeof Feather.glyphMap }> = [
+  { label: "Acceso", icon: "lock" },
+  { label: "Contacto", icon: "phone" },
+  { label: "Identidad", icon: "credit-card" },
+  { label: "Biométrico", icon: "activity" },
+];
+
+function raised(colors: any) {
+  if (Platform.OS === "web") {
+    return {
+      // @ts-ignore
+      boxShadow: `8px 8px 18px ${colors.shadowDark}, -8px -8px 18px ${colors.shadowLight}`,
+    };
+  }
+  return {
+    shadowColor: colors.shadowDark,
+    shadowOffset: { width: 8, height: 8 },
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
+    elevation: 10,
+  };
+}
+
+function raisedCard(colors: any) {
+  if (Platform.OS === "web") {
+    return {
+      // @ts-ignore
+      boxShadow: `10px 10px 22px ${colors.shadowDark}, -10px -10px 22px ${colors.shadowLight}`,
+    };
+  }
+  return {
+    shadowColor: colors.shadowDark,
+    shadowOffset: { width: 10, height: 10 },
+    shadowOpacity: 0.45,
+    shadowRadius: 18,
+    elevation: 12,
+  };
+}
 
 export default function RegisterScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { login } = useApp();
-  const [fullName, setFullName] = useState("");
+
+  const [step, setStep] = useState(1);
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+  const slideAnim = useRef(new Animated.Value(0)).current;
+  const bioPulse = useRef(new Animated.Value(1)).current;
+
+  // Step 1
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  const webTopInset = Platform.OS === "web" ? 67 : 0;
-  const webBottomInset = Platform.OS === "web" ? 34 : 0;
+  // Step 2
+  const [phone, setPhone] = useState("");
+  const [street, setStreet] = useState("");
+  const [city, setCity] = useState("");
+  const [stateName, setStateName] = useState("");
 
-  const handleRegister = () => {
-    if (!fullName || !email || !password || !confirmPassword) {
-      Alert.alert("Campos requeridos", "Por favor, completa todos los campos.");
-      return;
+  // Step 3
+  const [ineFront, setIneFront] = useState(false);
+  const [ineBack, setIneBack] = useState(false);
+  const [selfie, setSelfie] = useState(false);
+  const [loadingDoc, setLoadingDoc] = useState<string | null>(null);
+
+  // Step 4
+  const [bioRegistered, setBioRegistered] = useState(false);
+
+  const webTopInset = Platform.OS === "web" ? 67 : 0;
+
+  useEffect(() => {
+    if (step === 4) {
+      const loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(bioPulse, { toValue: 1.06, duration: 900, useNativeDriver: true }),
+          Animated.timing(bioPulse, { toValue: 1, duration: 900, useNativeDriver: true }),
+        ])
+      );
+      loop.start();
+      return () => loop.stop();
     }
-    if (password !== confirmPassword) {
-      Alert.alert("Error", "Las contrasenas no coinciden.");
-      return;
+  }, [step]);
+
+  const animateStep = (nextStep: number) => {
+    Animated.parallel([
+      Animated.timing(fadeAnim, { toValue: 0, duration: 180, useNativeDriver: true }),
+      Animated.timing(slideAnim, { toValue: -30, duration: 180, useNativeDriver: true }),
+    ]).start(() => {
+      setStep(nextStep);
+      slideAnim.setValue(30);
+      Animated.parallel([
+        Animated.timing(fadeAnim, { toValue: 1, duration: 220, useNativeDriver: true }),
+        Animated.timing(slideAnim, { toValue: 0, duration: 220, useNativeDriver: true }),
+      ]).start();
+    });
+  };
+
+  const goNext = () => {
+    if (step === 1) {
+      if (!email || !password || !confirmPassword) {
+        Alert.alert("Campos requeridos", "Completa todos los campos.");
+        return;
+      }
+      if (password !== confirmPassword) {
+        Alert.alert("Error", "Las contraseñas no coinciden.");
+        return;
+      }
     }
-    login();
-    router.replace("/(tabs)");
+    if (step === 2) {
+      if (!phone || !street || !city || !stateName) {
+        Alert.alert("Campos requeridos", "Completa todos los campos.");
+        return;
+      }
+    }
+    if (step < TOTAL_STEPS) animateStep(step + 1);
+  };
+
+  const goBack = () => {
+    if (step === 1) {
+      router.back();
+    } else {
+      animateStep(step - 1);
+    }
+  };
+
+  const simulateUpload = (doc: string, setter: (v: boolean) => void) => {
+    setLoadingDoc(doc);
+    setTimeout(() => {
+      setter(true);
+      setLoadingDoc(null);
+    }, 1500);
+  };
+
+  const handleBiometric = () => {
+    if (bioRegistered) return;
+    Animated.sequence([
+      Animated.timing(bioPulse, { toValue: 0.92, duration: 120, useNativeDriver: true }),
+      Animated.timing(bioPulse, { toValue: 1.1, duration: 200, useNativeDriver: true }),
+      Animated.timing(bioPulse, { toValue: 1, duration: 180, useNativeDriver: true }),
+    ]).start(() => {
+      setBioRegistered(true);
+      setTimeout(() => {
+        login();
+        router.replace("/(tabs)");
+      }, 1400);
+    });
+  };
+
+  const pwStrength = (() => {
+    if (password.length === 0) return 0;
+    if (password.length < 4) return 1;
+    if (password.length < 7) return 2;
+    if (password.length < 10) return 3;
+    return 4;
+  })();
+  const strLabels = ["", "Débil", "Regular", "Buena", "Fuerte"];
+  const strColors = ["", colors.destructive, "#F39C12", "#27AE60", colors.primary];
+
+  return (
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      {/* ── Fixed Header ── */}
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: insets.top + (Platform.OS === "web" ? webTopInset : 0) + 12,
+            backgroundColor: colors.background,
+          },
+        ]}
+      >
+        <TouchableOpacity onPress={goBack} activeOpacity={0.75} style={styles.backBtn}>
+          <View
+            style={[
+              styles.backCircle,
+              { backgroundColor: colors.background, borderRadius: 16 },
+              raised(colors),
+            ]}
+          >
+            <Feather name="arrow-left" size={20} color={colors.foreground} />
+          </View>
+        </TouchableOpacity>
+        <View style={styles.headerCenter}>
+          <Text style={[styles.headerTitle, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>
+            Crear cuenta
+          </Text>
+          <Text style={[styles.headerSub, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+            Paso {step} de {TOTAL_STEPS}
+          </Text>
+        </View>
+        <View style={{ width: 44 }} />
+      </View>
+
+      {/* ── Progress Bar ── */}
+      <View style={[styles.progressSection, { backgroundColor: colors.background }]}>
+        <ProgressBar step={step} colors={colors} />
+      </View>
+
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{
+          paddingHorizontal: 24,
+          paddingTop: 20,
+          paddingBottom: insets.bottom + 40,
+        }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
+
+          {/* ── STEP 1 ── */}
+          {step === 1 && (
+            <View>
+              <StepHeader colors={colors} icon="lock" title="Datos de acceso" subtitle="Crea tu correo y contraseña segura" />
+              <View style={[cardStyles.card, { backgroundColor: colors.background, borderRadius: 24 }, raisedCard(colors)]}>
+                <NeumorphicInput
+                  label="Correo electrónico"
+                  placeholder="correo@ejemplo.com"
+                  value={email}
+                  onChangeText={setEmail}
+                  icon="mail"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+                <NeumorphicInput
+                  label="Contraseña"
+                  placeholder="Mínimo 8 caracteres"
+                  value={password}
+                  onChangeText={setPassword}
+                  icon="lock"
+                  secureTextEntry
+                />
+                {password.length > 0 && (
+                  <View style={cardStyles.strengthRow}>
+                    {[1, 2, 3, 4].map((i) => (
+                      <View
+                        key={i}
+                        style={[
+                          cardStyles.strengthBar,
+                          {
+                            backgroundColor: pwStrength >= i ? strColors[pwStrength] : colors.border,
+                            borderRadius: 4,
+                          },
+                        ]}
+                      />
+                    ))}
+                    <Text style={[cardStyles.strengthText, { color: strColors[pwStrength] || colors.mutedForeground, fontFamily: "Inter_600SemiBold" }]}>
+                      {strLabels[pwStrength]}
+                    </Text>
+                  </View>
+                )}
+                <NeumorphicInput
+                  label="Confirmar contraseña"
+                  placeholder="Repite tu contraseña"
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  icon="shield"
+                  secureTextEntry
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+            </View>
+          )}
+
+          {/* ── STEP 2 ── */}
+          {step === 2 && (
+            <View>
+              <StepHeader colors={colors} icon="map-pin" title="Contacto y dirección" subtitle="Necesitamos tu información de contacto" />
+              <View style={[cardStyles.card, { backgroundColor: colors.background, borderRadius: 24 }, raisedCard(colors)]}>
+                <NeumorphicInput
+                  label="Teléfono celular"
+                  placeholder="+52 (664) 000-0000"
+                  value={phone}
+                  onChangeText={setPhone}
+                  icon="phone"
+                  keyboardType="numeric"
+                />
+                <NeumorphicInput
+                  label="Calle y número"
+                  placeholder="Av. Reforma #123"
+                  value={street}
+                  onChangeText={setStreet}
+                  icon="home"
+                  autoCapitalize="words"
+                />
+                <NeumorphicInput
+                  label="Ciudad"
+                  placeholder="Matamoros"
+                  value={city}
+                  onChangeText={setCity}
+                  icon="map"
+                  autoCapitalize="words"
+                />
+                <NeumorphicInput
+                  label="Estado"
+                  placeholder="Tamaulipas"
+                  value={stateName}
+                  onChangeText={setStateName}
+                  icon="flag"
+                  autoCapitalize="words"
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+            </View>
+          )}
+
+          {/* ── STEP 3 ── */}
+          {step === 3 && (
+            <View>
+              <StepHeader colors={colors} icon="credit-card" title="Verificación de identidad" subtitle="Sube tus documentos oficiales para validar tu cuenta" />
+              <DocUploadCard
+                colors={colors}
+                icon="image"
+                label="INE (Frente)"
+                sublabel="Subir foto de INE — parte frontal"
+                done={ineFront}
+                loading={loadingDoc === "ineFront"}
+                onPress={() => simulateUpload("ineFront", setIneFront)}
+              />
+              <DocUploadCard
+                colors={colors}
+                icon="image"
+                label="INE (Vuelta)"
+                sublabel="Subir foto de INE — reverso"
+                done={ineBack}
+                loading={loadingDoc === "ineBack"}
+                onPress={() => simulateUpload("ineBack", setIneBack)}
+              />
+              <DocUploadCard
+                colors={colors}
+                icon="camera"
+                label="Tomar Selfie"
+                sublabel="Con tu INE en mano, mira a la cámara"
+                done={selfie}
+                loading={loadingDoc === "selfie"}
+                onPress={() => simulateUpload("selfie", setSelfie)}
+              />
+              {ineFront && ineBack && selfie && (
+                <View style={[s3styles.allDoneBadge, { backgroundColor: colors.success + "18", borderRadius: 14, borderWidth: 1, borderColor: colors.success + "40" }]}>
+                  <Feather name="check-circle" size={18} color={colors.success} />
+                  <Text style={[s3styles.allDoneText, { color: colors.success, fontFamily: "Inter_600SemiBold" }]}>
+                    Documentos completos — ¡Listo!
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
+
+          {/* ── STEP 4 ── */}
+          {step === 4 && (
+            <View style={s4styles.container}>
+              <StepHeader colors={colors} icon="activity" title="Registro biométrico" subtitle="Registra tu huella para acceder de forma rápida y segura" />
+
+              {/* Outer dashed ring */}
+              <View style={s4styles.ringWrap}>
+                <View style={[s4styles.ring, { borderColor: bioRegistered ? colors.success + "60" : colors.primary + "35", borderRadius: 110 }]} />
+                <TouchableOpacity onPress={handleBiometric} activeOpacity={0.85} disabled={bioRegistered}>
+                  <Animated.View
+                    style={[
+                      s4styles.bioBtn,
+                      { backgroundColor: colors.background, borderRadius: 80, transform: [{ scale: bioPulse }] },
+                      Platform.OS === "web"
+                        ? {
+                            // @ts-ignore
+                            boxShadow: bioRegistered
+                              ? `10px 10px 24px ${colors.shadowDark}, -10px -10px 24px ${colors.shadowLight}, 0 0 0 4px ${colors.success}40`
+                              : `10px 10px 24px ${colors.shadowDark}, -10px -10px 24px ${colors.shadowLight}`,
+                          }
+                        : {
+                            shadowColor: bioRegistered ? colors.success : colors.shadowDark,
+                            shadowOffset: { width: 10, height: 10 },
+                            shadowOpacity: 0.5,
+                            shadowRadius: 20,
+                            elevation: 14,
+                          },
+                    ]}
+                  >
+                    <MaterialCommunityIcons
+                      name="fingerprint"
+                      size={90}
+                      color={bioRegistered ? colors.success : colors.primary}
+                    />
+                  </Animated.View>
+                </TouchableOpacity>
+              </View>
+
+              {!bioRegistered ? (
+                <View style={s4styles.statusBox}>
+                  <Text style={[s4styles.tapText, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>
+                    Toca para registrar
+                  </Text>
+                  <Text style={[s4styles.tapSub, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+                    Coloca tu dedo en el sensor biométrico
+                  </Text>
+                </View>
+              ) : (
+                <View style={[s4styles.successBadge, { backgroundColor: colors.success + "15", borderRadius: 16, borderWidth: 1, borderColor: colors.success + "40" }]}>
+                  <Feather name="check-circle" size={22} color={colors.success} />
+                  <Text style={[s4styles.successText, { color: colors.success, fontFamily: "Inter_700Bold" }]}>¡Huella registrada!</Text>
+                  <Text style={[s4styles.redirectText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>Redirigiendo...</Text>
+                </View>
+              )}
+
+              <View style={s4styles.tipsRow}>
+                {[
+                  { icon: "shield" as const, text: "100% seguro" },
+                  { icon: "zap" as const, text: "Acceso rápido" },
+                  { icon: "eye-off" as const, text: "Privado" },
+                ].map((tip) => (
+                  <View
+                    key={tip.text}
+                    style={[
+                      s4styles.tipCard,
+                      { backgroundColor: colors.background, borderRadius: 16 },
+                      Platform.OS === "web"
+                        ? {
+                            // @ts-ignore
+                            boxShadow: `5px 5px 12px ${colors.shadowDark}, -5px -5px 12px ${colors.shadowLight}`,
+                          }
+                        : {
+                            shadowColor: colors.shadowDark,
+                            shadowOffset: { width: 5, height: 5 },
+                            shadowOpacity: 0.38,
+                            shadowRadius: 10,
+                            elevation: 6,
+                          },
+                    ]}
+                  >
+                    <Feather name={tip.icon} size={18} color={colors.primary} />
+                    <Text style={[s4styles.tipText, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}>{tip.text}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {/* ── Next Button (steps 1-3) ── */}
+          {step < 4 && <NextButton colors={colors} onPress={goNext} />}
+
+          {/* ── Footer (step 1 only) ── */}
+          {step === 1 && (
+            <View style={styles.footerRow}>
+              <Text style={[styles.footerText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+                ¿Ya tienes cuenta?{" "}
+              </Text>
+              <TouchableOpacity onPress={() => router.replace("/login")}>
+                <Text style={[styles.footerLink, { color: colors.primary, fontFamily: "Inter_700Bold" }]}>
+                  Inicia sesión
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </Animated.View>
+      </ScrollView>
+    </View>
+  );
+}
+
+// ─── Progress Bar ─────────────────────────────────────────────────────────────
+function ProgressBar({ step, colors }: { step: number; colors: any }) {
+  return (
+    <View style={pbStyles.container}>
+      {STEP_META.map((meta, i) => {
+        const idx = i + 1;
+        const isActive = step === idx;
+        const isDone = step > idx;
+        return (
+          <React.Fragment key={idx}>
+            <View style={pbStyles.stepCol}>
+              <View
+                style={[
+                  pbStyles.circle,
+                  { backgroundColor: isDone || isActive ? colors.primary : colors.background, borderRadius: 22 },
+                  isDone || isActive
+                    ? Platform.OS === "web"
+                      ? {
+                          // @ts-ignore
+                          boxShadow: `0 4px 14px ${colors.primary}55`,
+                        }
+                      : {
+                          shadowColor: colors.primary,
+                          shadowOffset: { width: 0, height: 4 },
+                          shadowOpacity: 0.4,
+                          shadowRadius: 8,
+                          elevation: 6,
+                        }
+                    : Platform.OS === "web"
+                    ? {
+                        // @ts-ignore
+                        boxShadow: `inset 3px 3px 7px ${colors.shadowDark}, inset -3px -3px 7px ${colors.shadowLight}`,
+                      }
+                    : {
+                        shadowColor: colors.shadowDark,
+                        shadowOffset: { width: 2, height: 2 },
+                        shadowOpacity: 0.2,
+                        shadowRadius: 4,
+                        elevation: 1,
+                      },
+                ]}
+              >
+                {isDone ? (
+                  <Feather name="check" size={16} color="#fff" />
+                ) : (
+                  <Feather name={meta.icon} size={16} color={isActive ? "#fff" : colors.mutedForeground} />
+                )}
+              </View>
+              <Text
+                style={[
+                  pbStyles.label,
+                  {
+                    color: isActive || isDone ? colors.primary : colors.mutedForeground,
+                    fontFamily: isActive ? "Inter_600SemiBold" : "Inter_400Regular",
+                  },
+                ]}
+              >
+                {meta.label}
+              </Text>
+            </View>
+
+            {i < STEP_META.length - 1 && (
+              <View style={pbStyles.lineWrap}>
+                <View style={[pbStyles.lineTrack, { backgroundColor: colors.border }]} />
+                <View style={[pbStyles.lineFill, { backgroundColor: colors.primary, width: step > idx ? "100%" : "0%" }]} />
+              </View>
+            )}
+          </React.Fragment>
+        );
+      })}
+    </View>
+  );
+}
+
+// ─── Step Header ──────────────────────────────────────────────────────────────
+function StepHeader({ colors, icon, title, subtitle }: { colors: any; icon: keyof typeof Feather.glyphMap; title: string; subtitle: string }) {
+  return (
+    <View style={shStyles.container}>
+      <View style={[shStyles.iconBubble, { backgroundColor: colors.primary + "18", borderRadius: 22 }]}>
+        <Feather name={icon} size={26} color={colors.primary} />
+      </View>
+      <Text style={[shStyles.title, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>{title}</Text>
+      <Text style={[shStyles.subtitle, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>{subtitle}</Text>
+    </View>
+  );
+}
+
+// ─── Doc Upload Card ──────────────────────────────────────────────────────────
+function DocUploadCard({ colors, icon, label, sublabel, done, loading, onPress }: any) {
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const handlePress = () => {
+    if (done || loading) return;
+    Animated.sequence([
+      Animated.timing(scaleAnim, { toValue: 0.96, duration: 80, useNativeDriver: true }),
+      Animated.timing(scaleAnim, { toValue: 1, duration: 120, useNativeDriver: true }),
+    ]).start();
+    onPress();
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={{
-        paddingTop: insets.top + webTopInset + 20,
-        paddingBottom: insets.bottom + webBottomInset + 40,
-        paddingHorizontal: 28,
-        flexGrow: 1,
-        justifyContent: "center",
-      }}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Back button */}
-      <TouchableOpacity
-        style={styles.backBtn}
-        onPress={() => router.back()}
-        activeOpacity={0.7}
-      >
-        <View
-          style={[
-            styles.backCircle,
-            {
-              backgroundColor: colors.background,
-              borderRadius: 14,
-            },
-            Platform.OS === "web"
+    <TouchableOpacity onPress={handlePress} activeOpacity={0.85}>
+      <Animated.View
+        style={[
+          docStyles.card,
+          {
+            backgroundColor: done ? colors.success + "10" : colors.background,
+            borderRadius: 20,
+            borderWidth: 1.5,
+            borderColor: done ? colors.success + "50" : "transparent",
+            transform: [{ scale: scaleAnim }],
+          },
+          !done &&
+            (Platform.OS === "web"
               ? {
                   // @ts-ignore
-                  boxShadow: `5px 5px 10px ${colors.shadowDark}, -5px -5px 10px ${colors.shadowLight}`,
+                  boxShadow: `8px 8px 18px ${colors.shadowDark}, -8px -8px 18px ${colors.shadowLight}`,
                 }
               : {
                   shadowColor: colors.shadowDark,
-                  shadowOffset: { width: 5, height: 5 },
-                  shadowOpacity: 0.3,
-                  shadowRadius: 8,
-                  elevation: 6,
-                },
-          ]}
-        >
-          <Feather name="arrow-left" size={20} color={colors.foreground} />
+                  shadowOffset: { width: 8, height: 8 },
+                  shadowOpacity: 0.42,
+                  shadowRadius: 14,
+                  elevation: 8,
+                }),
+        ]}
+      >
+        <View style={[docStyles.iconBubble, { backgroundColor: done ? colors.success + "20" : colors.primary + "12", borderRadius: 18 }]}>
+          {loading ? (
+            <SpinnerIcon color={colors.primary} />
+          ) : done ? (
+            <Feather name="check" size={26} color={colors.success} />
+          ) : (
+            <Feather name={icon} size={26} color={colors.primary} />
+          )}
         </View>
-      </TouchableOpacity>
+        <View style={docStyles.textCol}>
+          <Text style={[docStyles.label, { color: done ? colors.success : colors.foreground, fontFamily: "Inter_600SemiBold" }]}>{label}</Text>
+          <Text style={[docStyles.sublabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+            {loading ? "Subiendo..." : done ? "Subido correctamente ✓" : sublabel}
+          </Text>
+        </View>
+        <View style={[docStyles.statusDot, { backgroundColor: done ? colors.success : colors.border, borderRadius: 10 }]} />
+      </Animated.View>
+    </TouchableOpacity>
+  );
+}
 
-      {/* Header */}
-      <Text
-        style={[
-          styles.heading,
-          { color: colors.foreground, fontFamily: "Inter_700Bold" },
-        ]}
-      >
-        Crear cuenta
-      </Text>
-      <Text
-        style={[
-          styles.subheading,
-          { color: colors.mutedForeground, fontFamily: "Inter_400Regular" },
-        ]}
-      >
-        Unete a FronteraPay hoy
-      </Text>
+function SpinnerIcon({ color }: { color: string }) {
+  const spin = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const anim = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 800, useNativeDriver: true }));
+    anim.start();
+    return () => anim.stop();
+  }, []);
+  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
+  return (
+    <Animated.View style={{ transform: [{ rotate }] }}>
+      <Feather name="loader" size={24} color={color} />
+    </Animated.View>
+  );
+}
 
-      {/* Form card */}
-      <View
+// ─── Next Button ──────────────────────────────────────────────────────────────
+function NextButton({ colors, onPress }: { colors: any; onPress: () => void }) {
+  const pressAnim = useRef(new Animated.Value(0)).current;
+
+  const handlePressIn = () => {
+    Animated.timing(pressAnim, { toValue: 1, duration: 100, useNativeDriver: true }).start();
+  };
+  const handlePressOut = () => {
+    Animated.timing(pressAnim, { toValue: 0, duration: 150, useNativeDriver: true }).start();
+    onPress();
+  };
+
+  const scale = pressAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.97] });
+
+  return (
+    <TouchableOpacity activeOpacity={1} onPressIn={handlePressIn} onPressOut={handlePressOut} style={styles.nextBtnWrapper}>
+      <Animated.View
         style={[
-          styles.card,
+          styles.nextBtn,
           {
-            backgroundColor: colors.background,
-            borderRadius: 24,
+            backgroundColor: colors.primary,
+            borderRadius: 18,
+            transform: [{ scale }],
           },
           Platform.OS === "web"
             ? {
                 // @ts-ignore
-                boxShadow: `10px 10px 20px ${colors.shadowDark}, -10px -10px 20px ${colors.shadowLight}`,
+                boxShadow: `8px 8px 20px ${colors.shadowDark}, -4px -4px 12px ${colors.shadowLight}, 0 6px 24px ${colors.primary}55`,
               }
             : {
-                shadowColor: colors.shadowDark,
-                shadowOffset: { width: 10, height: 10 },
-                shadowOpacity: 0.4,
-                shadowRadius: 18,
+                shadowColor: colors.primary,
+                shadowOffset: { width: 0, height: 6 },
+                shadowOpacity: 0.45,
+                shadowRadius: 16,
                 elevation: 12,
               },
         ]}
       >
-        <NeumorphicInput
-          label="Nombre completo"
-          placeholder="Tu nombre"
-          value={fullName}
-          onChangeText={setFullName}
-          icon="user"
-          autoCapitalize="words"
-        />
-        <NeumorphicInput
-          label="Correo electronico"
-          placeholder="correo@ejemplo.com"
-          value={email}
-          onChangeText={setEmail}
-          icon="mail"
-          keyboardType="email-address"
-          autoCapitalize="none"
-        />
-        <NeumorphicInput
-          label="Contrasena"
-          placeholder="Minimo 8 caracteres"
-          value={password}
-          onChangeText={setPassword}
-          icon="lock"
-          secureTextEntry
-        />
-        <NeumorphicInput
-          label="Confirmar contrasena"
-          placeholder="Repite tu contrasena"
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          icon="shield"
-          secureTextEntry
-          style={{ marginBottom: 0 }}
-        />
-
-        {/* Password strength hint */}
-        {password.length > 0 && (
-          <View style={styles.strengthRow}>
-            {[1, 2, 3, 4].map((i) => (
-              <View
-                key={i}
-                style={[
-                  styles.strengthBar,
-                  {
-                    backgroundColor:
-                      password.length >= i * 3
-                        ? i <= 1
-                          ? colors.destructive
-                          : i === 2
-                          ? "#F39C12"
-                          : i === 3
-                          ? "#27AE60"
-                          : colors.primary
-                        : colors.border,
-                    borderRadius: 3,
-                  },
-                ]}
-              />
-            ))}
-            <Text
-              style={[
-                styles.strengthText,
-                {
-                  color:
-                    password.length < 4
-                      ? colors.destructive
-                      : password.length < 7
-                      ? "#F39C12"
-                      : colors.success,
-                  fontFamily: "Inter_500Medium",
-                },
-              ]}
-            >
-              {password.length < 4
-                ? "Debil"
-                : password.length < 7
-                ? "Media"
-                : "Fuerte"}
-            </Text>
-          </View>
-        )}
-
-        <NeumorphicButton
-          title="Crear cuenta"
-          onPress={handleRegister}
-          color={colors.primary}
-          textColor={colors.primaryForeground}
-          fullWidth
-          size="large"
-          style={styles.registerBtn}
-        />
-
-        {/* Terms */}
-        <Text
-          style={[
-            styles.terms,
-            { color: colors.mutedForeground, fontFamily: "Inter_400Regular" },
-          ]}
-        >
-          Al registrarte aceptas nuestros{" "}
-          <Text style={{ color: colors.primary, fontFamily: "Inter_600SemiBold" }}>
-            Terminos
-          </Text>{" "}
-          y{" "}
-          <Text style={{ color: colors.primary, fontFamily: "Inter_600SemiBold" }}>
-            Privacidad
-          </Text>
-        </Text>
-      </View>
-
-      {/* Footer link */}
-      <View style={styles.footerRow}>
-        <Text
-          style={[
-            styles.footerText,
-            { color: colors.mutedForeground, fontFamily: "Inter_400Regular" },
-          ]}
-        >
-          ¿Ya tienes cuenta?{" "}
-        </Text>
-        <TouchableOpacity onPress={() => router.replace("/login")}>
-          <Text
-            style={[
-              styles.footerLink,
-              { color: colors.primary, fontFamily: "Inter_700Bold" },
-            ]}
-          >
-            Inicia sesion
-          </Text>
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+        <Text style={[styles.nextBtnText, { fontFamily: "Inter_700Bold" }]}>Siguiente</Text>
+        <View style={[styles.nextArrow, { backgroundColor: "#ffffff28", borderRadius: 12 }]}>
+          <Feather name="arrow-right" size={18} color="#fff" />
+        </View>
+      </Animated.View>
+    </TouchableOpacity>
   );
 }
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  backBtn: {
-    alignSelf: "flex-start",
-    marginBottom: 28,
-  },
-  backCircle: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  heading: {
-    fontSize: 32,
-    fontWeight: "800",
-    marginBottom: 6,
-    letterSpacing: -0.5,
-  },
-  subheading: {
-    fontSize: 15,
-    marginBottom: 28,
-  },
-  card: {
-    padding: 24,
-    marginBottom: 28,
-  },
-  strengthRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 10,
-    marginBottom: 4,
-  },
-  strengthBar: {
-    flex: 1,
-    height: 4,
-  },
-  strengthText: {
-    fontSize: 11,
-    fontWeight: "500",
-    marginLeft: 4,
-  },
-  registerBtn: {
-    marginTop: 20,
-    marginBottom: 16,
-  },
-  terms: {
-    fontSize: 12,
-    textAlign: "center",
-    lineHeight: 18,
-  },
-  footerRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  footerText: {
-    fontSize: 14,
-  },
-  footerLink: {
-    fontSize: 14,
-    fontWeight: "700",
-  },
+  root: { flex: 1 },
+  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingBottom: 14 },
+  backBtn: { padding: 2 },
+  backCircle: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  headerCenter: { flex: 1, alignItems: "center" },
+  headerTitle: { fontSize: 18, fontWeight: "700" },
+  headerSub: { fontSize: 12, marginTop: 2 },
+  progressSection: { paddingHorizontal: 20, paddingBottom: 8 },
+  nextBtnWrapper: { marginTop: 28, marginBottom: 20 },
+  nextBtn: { height: 58, flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 24 },
+  nextBtnText: { color: "#fff", fontSize: 17, fontWeight: "700", letterSpacing: 0.3, flex: 1, textAlign: "center", marginLeft: 32 },
+  nextArrow: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  footerRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginBottom: 8 },
+  footerText: { fontSize: 14 },
+  footerLink: { fontSize: 14 },
+});
+
+const pbStyles = StyleSheet.create({
+  container: { flexDirection: "row", alignItems: "flex-start", paddingVertical: 8 },
+  stepCol: { alignItems: "center", width: 52 },
+  circle: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginBottom: 6 },
+  label: { fontSize: 10, textAlign: "center", letterSpacing: 0.2 },
+  lineWrap: { flex: 1, height: 44, justifyContent: "center" },
+  lineTrack: { height: 3, borderRadius: 2 },
+  lineFill: { height: 3, borderRadius: 2, position: "absolute", top: 0 },
+});
+
+const cardStyles = StyleSheet.create({
+  card: { padding: 22, marginBottom: 8 },
+  strengthRow: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 12, marginTop: 6 },
+  strengthBar: { flex: 1, height: 4 },
+  strengthText: { fontSize: 11, marginLeft: 4, minWidth: 50 },
+});
+
+const shStyles = StyleSheet.create({
+  container: { alignItems: "center", marginBottom: 22 },
+  iconBubble: { width: 66, height: 66, alignItems: "center", justifyContent: "center", marginBottom: 14 },
+  title: { fontSize: 22, fontWeight: "700", marginBottom: 6, textAlign: "center" },
+  subtitle: { fontSize: 13, textAlign: "center", lineHeight: 20, paddingHorizontal: 10 },
+});
+
+const docStyles = StyleSheet.create({
+  card: { flexDirection: "row", alignItems: "center", padding: 18, marginBottom: 14 },
+  iconBubble: { width: 58, height: 58, alignItems: "center", justifyContent: "center", marginRight: 16 },
+  textCol: { flex: 1 },
+  label: { fontSize: 15, fontWeight: "600", marginBottom: 3 },
+  sublabel: { fontSize: 12, lineHeight: 18 },
+  statusDot: { width: 12, height: 12 },
+});
+
+const s3styles = StyleSheet.create({
+  allDoneBadge: { flexDirection: "row", alignItems: "center", padding: 14, gap: 10, marginTop: 4, marginBottom: 4 },
+  allDoneText: { fontSize: 14, fontWeight: "600" },
+});
+
+const s4styles = StyleSheet.create({
+  container: { alignItems: "center" },
+  ringWrap: { alignItems: "center", justifyContent: "center", marginVertical: 20 },
+  ring: { position: "absolute", width: 200, height: 200, borderWidth: 2, borderStyle: "dashed" },
+  bioBtn: { width: 160, height: 160, alignItems: "center", justifyContent: "center" },
+  statusBox: { alignItems: "center", marginTop: 12, marginBottom: 24 },
+  tapText: { fontSize: 18, fontWeight: "700", marginBottom: 6 },
+  tapSub: { fontSize: 13, textAlign: "center", lineHeight: 18, paddingHorizontal: 30 },
+  successBadge: { alignItems: "center", paddingHorizontal: 28, paddingVertical: 16, gap: 6, marginTop: 12, marginBottom: 24 },
+  successText: { fontSize: 18, fontWeight: "700" },
+  redirectText: { fontSize: 13 },
+  tipsRow: { flexDirection: "row", gap: 12, marginTop: 16, paddingHorizontal: 4, width: "100%" },
+  tipCard: { flex: 1, alignItems: "center", paddingVertical: 16, gap: 8 },
+  tipText: { fontSize: 11, fontWeight: "500", textAlign: "center" },
 });
