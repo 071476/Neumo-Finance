@@ -83,7 +83,6 @@ export default function RegisterScreen() {
   const [ineFront, setIneFront] = useState(false);
   const [ineBack, setIneBack] = useState(false);
   const [selfie, setSelfie] = useState(false);
-  const [loadingDoc, setLoadingDoc] = useState<string | null>(null);
 
   // Step 4
   const [bioRegistered, setBioRegistered] = useState(false);
@@ -143,27 +142,6 @@ export default function RegisterScreen() {
     } else {
       animateStep(step - 1);
     }
-  };
-
-  const simulateUpload = (doc: string, setter: (v: boolean) => void) => {
-    Alert.alert(
-      "Permiso de cámara",
-      "¿Permitir que FronteraPay tome fotos y grabe videos?",
-      [
-        { text: "No permitir", style: "cancel" },
-        {
-          text: "Permitir",
-          onPress: () => {
-            setLoadingDoc(doc);
-            setTimeout(() => {
-              setter(true);
-              setLoadingDoc(null);
-            }, 1500);
-          },
-        },
-      ],
-      { cancelable: false }
-    );
   };
 
   const handleBiometric = () => {
@@ -347,27 +325,27 @@ export default function RegisterScreen() {
                 icon="image"
                 label="INE (Frente)"
                 sublabel="Subir foto de INE — parte frontal"
+                captureMode="environment"
                 done={ineFront}
-                loading={loadingDoc === "ineFront"}
-                onPress={() => simulateUpload("ineFront", setIneFront)}
+                onComplete={() => setIneFront(true)}
               />
               <DocUploadCard
                 colors={colors}
                 icon="image"
                 label="INE (Vuelta)"
                 sublabel="Subir foto de INE — reverso"
+                captureMode="environment"
                 done={ineBack}
-                loading={loadingDoc === "ineBack"}
-                onPress={() => simulateUpload("ineBack", setIneBack)}
+                onComplete={() => setIneBack(true)}
               />
               <DocUploadCard
                 colors={colors}
                 icon="camera"
                 label="Tomar Selfie"
                 sublabel="Con tu INE en mano, mira a la cámara"
+                captureMode="user"
                 done={selfie}
-                loading={loadingDoc === "selfie"}
-                onPress={() => simulateUpload("selfie", setSelfie)}
+                onComplete={() => setSelfie(true)}
               />
               {ineFront && ineBack && selfie && (
                 <View style={[s3styles.allDoneBadge, { backgroundColor: colors.success + "18", borderRadius: 14, borderWidth: 1, borderColor: colors.success + "40" }]}>
@@ -578,15 +556,85 @@ function StepHeader({ colors, icon, title, subtitle }: { colors: any; icon: keyo
 }
 
 // ─── Doc Upload Card ──────────────────────────────────────────────────────────
-function DocUploadCard({ colors, icon, label, sublabel, done, loading, onPress }: any) {
+function DocUploadCard({
+  colors,
+  icon,
+  label,
+  sublabel,
+  captureMode,
+  done,
+  onComplete,
+}: {
+  colors: any;
+  icon: keyof typeof Feather.glyphMap;
+  label: string;
+  sublabel: string;
+  captureMode: "environment" | "user";
+  done: boolean;
+  onComplete: () => void;
+}) {
   const [isPressed, setIsPressed] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const handlePress = () => {
-    if (done || loading) return;
-    onPress();
+  // ── Open the real OS file/camera picker (web) ──
+  const openPicker = () => {
+    if (Platform.OS === "web") {
+      // Build a hidden <input type="file"> and click it
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/*";
+      // @ts-ignore — capture attr is valid HTML but not in TS lib
+      input.capture = captureMode;
+      input.style.cssText = "position:fixed;opacity:0;pointer-events:none;";
+      document.body.appendChild(input);
+
+      input.onchange = () => {
+        document.body.removeChild(input);
+        if (input.files && input.files.length > 0) {
+          setLoading(true);
+          setTimeout(() => {
+            setLoading(false);
+            onComplete();
+          }, 1400);
+        }
+      };
+
+      // Clean up if user cancels (focus returns to window)
+      const cleanup = () => {
+        setTimeout(() => {
+          if (document.body.contains(input)) {
+            document.body.removeChild(input);
+          }
+          window.removeEventListener("focus", cleanup);
+        }, 500);
+      };
+      window.addEventListener("focus", cleanup, { once: true });
+
+      input.click();
+    } else {
+      // Native: simulate a successful capture
+      setLoading(true);
+      setTimeout(() => {
+        setLoading(false);
+        onComplete();
+      }, 1400);
+    }
   };
 
-  const cardShadow = () => {
+  // ── Ask permission then open picker ──
+  const handlePress = () => {
+    if (done || loading) return;
+    Alert.alert(
+      "Acceso a cámara",
+      "FronteraPay solicita acceso a la cámara para validación de identidad.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Continuar", onPress: openPicker },
+      ]
+    );
+  };
+
+  const cardShadow = (): object => {
     if (done) return {};
     if (Platform.OS === "web") {
       return {
@@ -597,21 +645,17 @@ function DocUploadCard({ colors, icon, label, sublabel, done, loading, onPress }
       };
     }
     return isPressed
-      ? {
-          shadowColor: colors.shadowDark,
-          shadowOffset: { width: 2, height: 2 },
-          shadowOpacity: 0.12,
-          shadowRadius: 4,
-          elevation: 1,
-        }
-      : {
-          shadowColor: colors.shadowDark,
-          shadowOffset: { width: 8, height: 8 },
-          shadowOpacity: 0.42,
-          shadowRadius: 14,
-          elevation: 8,
-        };
+      ? { shadowColor: colors.shadowDark, shadowOffset: { width: 2, height: 2 }, shadowOpacity: 0.12, shadowRadius: 4, elevation: 1 }
+      : { shadowColor: colors.shadowDark, shadowOffset: { width: 8, height: 8 }, shadowOpacity: 0.42, shadowRadius: 14, elevation: 8 };
   };
+
+  const sublabelText = loading
+    ? "Procesando imagen..."
+    : done
+    ? "Cargado correctamente ✓"
+    : isPressed
+    ? "Abriendo cámara..."
+    : sublabel;
 
   return (
     <TouchableOpacity
@@ -619,29 +663,25 @@ function DocUploadCard({ colors, icon, label, sublabel, done, loading, onPress }
       onPressOut={() => setIsPressed(false)}
       onPress={handlePress}
       activeOpacity={1}
-      disabled={done}
+      disabled={done || loading}
     >
       <View
         style={[
           docStyles.card,
           {
-            backgroundColor: done
-              ? colors.success + "10"
-              : isPressed
-              ? colors.background
-              : colors.background,
+            backgroundColor: done ? colors.success + "10" : colors.background,
             borderRadius: 20,
             borderWidth: 1.5,
             borderColor: done
               ? colors.success + "50"
               : isPressed
-              ? colors.primary + "35"
+              ? colors.primary + "40"
               : "transparent",
           },
           cardShadow(),
         ]}
       >
-        {/* Icon bubble — also sinks when pressed */}
+        {/* Icon bubble — sinks when pressed (inset) */}
         <View
           style={[
             docStyles.iconBubble,
@@ -650,10 +690,10 @@ function DocUploadCard({ colors, icon, label, sublabel, done, loading, onPress }
               backgroundColor: done
                 ? colors.success + "20"
                 : isPressed
-                ? colors.primary + "22"
+                ? colors.primary + "20"
                 : colors.primary + "12",
             },
-            isPressed && !done && Platform.OS === "web"
+            !done && isPressed && Platform.OS === "web"
               ? {
                   // @ts-ignore
                   boxShadow: `inset 3px 3px 7px ${colors.shadowDark}, inset -3px -3px 7px ${colors.shadowLight}`,
@@ -666,12 +706,7 @@ function DocUploadCard({ colors, icon, label, sublabel, done, loading, onPress }
           ) : done ? (
             <Feather name="check" size={26} color={colors.success} />
           ) : (
-            <Feather
-              name={icon}
-              size={26}
-              color={isPressed ? colors.primary : colors.primary}
-              style={{ opacity: isPressed ? 0.75 : 1 }}
-            />
+            <Feather name={icon} size={26} color={colors.primary} style={{ opacity: isPressed ? 0.7 : 1 }} />
           )}
         </View>
 
@@ -679,39 +714,24 @@ function DocUploadCard({ colors, icon, label, sublabel, done, loading, onPress }
           <Text
             style={[
               docStyles.label,
-              {
-                color: done ? colors.success : isPressed ? colors.primary : colors.foreground,
-                fontFamily: "Inter_600SemiBold",
-              },
+              { color: done ? colors.success : isPressed ? colors.primary : colors.foreground, fontFamily: "Inter_600SemiBold" },
             ]}
           >
             {label}
           </Text>
-          <Text
-            style={[docStyles.sublabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}
-          >
-            {loading
-              ? "Subiendo archivo..."
-              : done
-              ? "Subido correctamente ✓"
-              : isPressed
-              ? "Abriendo cámara..."
-              : sublabel}
+          <Text style={[docStyles.sublabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+            {sublabelText}
           </Text>
         </View>
 
-        {/* Status indicator */}
+        {/* Status dot */}
         <View
           style={[
             docStyles.statusDot,
             {
-              backgroundColor: done
-                ? colors.success
-                : isPressed
-                ? colors.primary
-                : colors.border,
+              backgroundColor: done ? colors.success : isPressed ? colors.primary : colors.border,
               borderRadius: 10,
-              opacity: isPressed && !done ? 0.6 : 1,
+              opacity: isPressed && !done ? 0.65 : 1,
             },
           ]}
         />
