@@ -37,8 +37,11 @@ const CP_DATA: Record<string, { city: string; state: string }> = {
 };
 
 // ── Phone formatter: +52 XXX XXX XXXX ─────────────────────────────────────
+// Strip the +52 prefix BEFORE extracting digits so "52" from the country code
+// is never counted as part of the 10-digit national number.
 function formatPhoneMX(raw: string): string {
-  const digits = raw.replace(/\D/g, "").slice(0, 10);
+  const withoutPrefix = raw.replace(/^\+52\s?/, "");
+  const digits = withoutPrefix.replace(/\D/g, "").slice(0, 10);
   if (digits.length === 0) return "";
   if (digits.length <= 3) return `+52 ${digits}`;
   if (digits.length <= 6) return `+52 ${digits.slice(0, 3)} ${digits.slice(3)}`;
