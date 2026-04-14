@@ -83,8 +83,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     mxnToUsd: 0.057,
     transactions: defaultTransactions,
     user: {
-      name: "MATAMOROS TÉCNICO",
-      email: "matamoros@fronterapay.mx",
+      name: "ALI GARCÍA FERNÁNDEZ",
+      email: "ali@fronterapay.mx",
       cardNumber: "4412000000008892",
       accountNumber: "1234567890",
       notificationsEnabled: true,
