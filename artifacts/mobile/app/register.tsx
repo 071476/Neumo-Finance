@@ -8,11 +8,14 @@ import {
   Modal,
   Platform,
   Animated,
+  BackHandler,
+  Alert,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { NeumorphicInput } from "@/components/NeumorphicInput";
@@ -851,6 +854,17 @@ function DocUploadCard({
   // Ref to the pre-mounted <input type="file"> DOM element (web only)
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  // ── BackHandler: intercept hardware back while permission modal is open ──
+  // Returns true → Android does NOT propagate the back press to Expo/app shell
+  useEffect(() => {
+    if (Platform.OS === "web" || !showPerm) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setShowPerm(false);
+      return true; // eat the press — stay in FronteraPay
+    });
+    return () => sub.remove();
+  }, [showPerm]);
+
   // ── Mount a persistent hidden file input on web ──────────────────────────
   useEffect(() => {
     if (Platform.OS !== "web") return;
@@ -891,15 +905,52 @@ function DocUploadCard({
   }, []);
 
   // ── Called by the "Permitir" button INSIDE the Modal ────────────────────
-  // This runs synchronously within a real user tap — mobile browsers allow it.
-  const onPermit = () => {
+  const onPermit = async () => {
     setShowPerm(false);
-    if (Platform.OS === "web" && inputRef.current) {
-      inputRef.current.click(); // ← direct click from user gesture, never blocked
-    } else {
-      // Native Expo Go: simulate capture
+
+    // ── Web: trigger the pre-mounted hidden <input type="file"> ───────────
+    if (Platform.OS === "web") {
+      if (inputRef.current) inputRef.current.click();
+      return;
+    }
+
+    // ── Native (Android / iOS) ─────────────────────────────────────────────
+    // The OS camera picker manages its own back-button — pressing ← on the
+    // camera closes only the picker, NOT the app. The promise always resolves
+    // (either with an image or canceled:true), so we never get stranded.
+    try {
       setLoading(true);
-      setTimeout(() => { setLoading(false); onComplete(); }, 1200);
+
+      // Ask for permission (harmless if already granted)
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== "granted") {
+        setLoading(false);
+        Alert.alert(
+          "Permiso requerido",
+          "Necesitamos acceso a tu cámara para verificar tu identidad. Habilítalo en Configuración."
+        );
+        return;
+      }
+
+      // Open the camera — pressing ← here closes only the camera, app stays
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.8,
+        allowsEditing: false,
+        cameraType: captureMode === "user"
+          ? ImagePicker.CameraType.front
+          : ImagePicker.CameraType.back,
+      });
+
+      // result.canceled === true when user pressed back or cancelled
+      if (!result.canceled) {
+        onComplete(); // ✓ photo taken — mark card as done
+      }
+      // If canceled: do nothing. User is back on the register form ✓
+    } catch (_err) {
+      // Silently absorb any unexpected error — user stays in the form
+    } finally {
+      setLoading(false);
     }
   };
 
