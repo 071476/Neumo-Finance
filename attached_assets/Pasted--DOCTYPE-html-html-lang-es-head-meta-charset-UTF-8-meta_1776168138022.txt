@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FronteraPay - Perfil</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg: #DEE2E8; --shadow-dark: #bebfc3; --shadow-light: #ffffff; }
+        body { background-color: var(--bg); font-family: 'Inter', sans-serif; color: #191c1e; }
+        
+        /* Neumorfismo Real */
+        .nm-flat { background: var(--bg); box-shadow: 8px 8px 16px var(--shadow-dark), -8px -8px 16px var(--shadow-light); }
+        .nm-inset { background: var(--bg); box-shadow: inset 6px 6px 12px var(--shadow-dark), inset -6px -6px 12px var(--shadow-light); }
+        
+        .visa-card {
+            background: linear-gradient(145deg, #2563eb, #004ac6);
+            box-shadow: 10px 10px 20px #b8bcc2, -10px -10px 20px #ffffff;
+            border-radius: 1.5rem;
+        }
+
+        /* Animación para el Switch */
+        .dot { transition: all 0.3s ease-in-out; }
+        input:checked ~ .dot { transform: translateX(100%); background-color: #2563eb; }
+        input:checked ~ .block { background-color: var(--shadow-dark); }
+    </style>
+</head>
+<body class="p-6">
+
+    <div class="max-w-md mx-auto space-y-8">
+        <h1 class="font-manrope text-2xl font-extrabold text-slate-800">Mis Tarjetas</h1>
+
+        <div class="visa-card p-6 text-white h-52 flex flex-col justify-between relative overflow-hidden">
+            <div class="flex justify-between items-start z-10">
+                <span class="font-manrope italic font-extrabold text-lg">VISA PLATINO</span>
+                <img src="https://upload.wikimedia.org/wikipedia/commons/5/5e/Visa_Inc._logo.svg" class="w-12 brightness-200" alt="Visa">
+            </div>
+            
+            <div class="z-10">
+                <p class="text-xs opacity-70 tracking-widest mb-1">NÚMERO DE TARJETA</p>
+                <p class="font-manrope text-2xl tracking-widest">4412 •••• •••• 8892</p>
+            </div>
+
+            <div class="flex justify-between items-end z-10">
+                <div>
+                    <p class="text-[10px] opacity-70">TITULAR</p>
+                    <p class="font-semibold uppercase">MATAMOROS TÉCNICO</p>
+                </div>
+                <div class="text-right">
+                    <p class="text-[10px] opacity-70">VENCE</p>
+                    <p class="font-semibold">12/28</p>
+                </div>
+            </div>
+            <div class="absolute -right-10 -top-10 w-32 h-32 bg-white/10 rounded-full blur-3xl"></div>
+        </div>
+
+        <h2 class="font-manrope text-lg font-bold text-slate-500 pt-4">SEGURIDAD Y CONFIGURACIÓN</h2>
+
+        <div class="space-y-4">
+            <div class="nm-flat rounded-2xl p-5 flex items-center justify-between">
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 nm-inset rounded-full flex items-center justify-center text-blue-600">
+                        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                    </div>
+                    <span class="font-semibold text-slate-700">Notificaciones Push</span>
+                </div>
+                <label class="flex items-center cursor-pointer">
+                    <div class="relative">
+                        <input type="checkbox" class="sr-only" checked>
+                        <div class="block nm-inset w-12 h-7 rounded-full"></div>
+                        <div class="dot absolute left-1 top-1 bg-slate-400 w-5 h-5 rounded-full shadow-sm"></div>
+                    </div>
+                </label>
+            </div>
+
+            <div class="nm-flat rounded-2xl p-5 flex items-center justify-between">
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 nm-inset rounded-full flex items-center justify-center text-slate-500">
+                        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                    </div>
+                    <span class="font-semibold text-slate-700">Autenticación (2FA)</span>
+                </div>
+                <label class="flex items-center cursor-pointer">
+                    <div class="relative">
+                        <input type="checkbox" class="sr-only">
+                        <div class="block nm-inset w-12 h-7 rounded-full"></div>
+                        <div class="dot absolute left-1 top-1 bg-slate-400 w-5 h-5 rounded-full shadow-sm"></div>
+                    </div>
+                </label>
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>

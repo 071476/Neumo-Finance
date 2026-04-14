@@ -16,11 +16,33 @@ export function NeumorphicView({
   intensity = "medium",
 }: NeumorphicViewProps) {
   const colors = useColors();
-  const shadowRadius = intensity === "light" ? 4 : intensity === "medium" ? 8 : 12;
-  const shadowOffset = intensity === "light" ? 3 : intensity === "medium" ? 6 : 10;
-  const elevation = intensity === "light" ? 3 : intensity === "medium" ? 6 : 10;
+
+  const shadowMap = {
+    light:  { offset: 4,  blur: 8,  elevation: 4 },
+    medium: { offset: 8,  blur: 16, elevation: 8 },
+    strong: { offset: 12, blur: 24, elevation: 14 },
+  };
+  const { offset, blur, elevation } = shadowMap[intensity];
 
   if (inset) {
+    if (Platform.OS === "web") {
+      return (
+        <View
+          style={[
+            styles.base,
+            {
+              backgroundColor: colors.background,
+              borderRadius: colors.radius,
+              // @ts-ignore
+              boxShadow: `inset ${offset / 2}px ${offset / 2}px ${blur / 2}px ${colors.shadowDark}, inset -${offset / 2}px -${offset / 2}px ${blur / 2}px ${colors.shadowLight}`,
+            },
+            style,
+          ]}
+        >
+          {children}
+        </View>
+      );
+    }
     return (
       <View
         style={[
@@ -29,7 +51,7 @@ export function NeumorphicView({
             backgroundColor: colors.background,
             borderRadius: colors.radius,
             borderWidth: 1,
-            borderColor: colors.shadowDark + "30",
+            borderColor: colors.shadowDark + "40",
           },
           style,
         ]}
@@ -47,8 +69,8 @@ export function NeumorphicView({
           {
             backgroundColor: colors.background,
             borderRadius: colors.radius,
-            // @ts-ignore - web shadow
-            boxShadow: `${shadowOffset}px ${shadowOffset}px ${shadowRadius * 2}px ${colors.shadowDark}, -${shadowOffset}px -${shadowOffset}px ${shadowRadius * 2}px ${colors.shadowLight}`,
+            // @ts-ignore
+            boxShadow: `${offset}px ${offset}px ${blur}px ${colors.shadowDark}, -${offset}px -${offset}px ${blur}px ${colors.shadowLight}`,
           },
           style,
         ]}
@@ -66,10 +88,10 @@ export function NeumorphicView({
           backgroundColor: colors.background,
           borderRadius: colors.radius,
           shadowColor: colors.shadowDark,
-          shadowOffset: { width: shadowOffset, height: shadowOffset },
-          shadowOpacity: 0.3,
-          shadowRadius: shadowRadius,
-          elevation: elevation,
+          shadowOffset: { width: offset, height: offset },
+          shadowOpacity: 0.4,
+          shadowRadius: blur / 2,
+          elevation,
         },
         style,
       ]}

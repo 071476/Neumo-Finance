@@ -1,7 +1,6 @@
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { View, Text, StyleSheet, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Feather } from "@expo/vector-icons";
 
 interface DigitalCardProps {
   cardNumber: string;
@@ -13,45 +12,72 @@ interface DigitalCardProps {
 export function DigitalCard({
   cardNumber,
   holderName,
-  usdBalance,
-  mxnBalance,
 }: DigitalCardProps) {
-  const formatCardNumber = (num: string) => {
-    return num.replace(/(.{4})/g, "$1  ").trim();
-  };
+  const last4 = cardNumber.slice(-4);
+  const first4 = cardNumber.slice(0, 4);
+
+  const cardShadow =
+    Platform.OS === "web"
+      ? {
+          // @ts-ignore
+          boxShadow:
+            "10px 10px 24px #A3B1C6, -10px -10px 24px #FFFFFF",
+        }
+      : {
+          shadowColor: "#A3B1C6",
+          shadowOffset: { width: 10, height: 10 },
+          shadowOpacity: 0.55,
+          shadowRadius: 16,
+          elevation: 12,
+        };
 
   return (
     <LinearGradient
-      colors={["#2D7FF9", "#1A5DC7", "#0D3F8F"]}
+      colors={["#2563EB", "#1A4FC4", "#004AC6"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      style={styles.card}
+      style={[styles.card, cardShadow]}
     >
+      {/* Decorative blur circle */}
+      <View style={styles.decorCircle} />
+
+      {/* Top row: brand + VISA logo text */}
       <View style={styles.topRow}>
-        <Text style={styles.brandText}>FintechPay</Text>
-        <Feather name="wifi" size={20} color="rgba(255,255,255,0.7)" />
+        <Text style={styles.brandText}>VISA PLATINO</Text>
+        <Text style={styles.visaLogo}>VISA</Text>
       </View>
 
+      {/* Chip */}
       <View style={styles.chipRow}>
         <View style={styles.chip}>
-          <View style={styles.chipInner} />
+          <View style={styles.chipLine} />
+          <View style={styles.chipLine} />
+          <View style={styles.chipLine} />
+        </View>
+        <View style={styles.nfcIcon}>
+          <Text style={styles.nfcText}>))))</Text>
         </View>
       </View>
 
-      <Text style={styles.cardNumber}>{formatCardNumber(cardNumber)}</Text>
+      {/* Card number */}
+      <View style={styles.numberRow}>
+        <Text style={styles.cardNumberLabel}>NÚMERO DE TARJETA</Text>
+        <Text style={styles.cardNumber}>
+          {first4}  ••••  ••••  {last4}
+        </Text>
+      </View>
 
+      {/* Bottom row: holder + expiry */}
       <View style={styles.bottomRow}>
-        <View>
-          <Text style={styles.label}>Titular</Text>
-          <Text style={styles.holderName}>{holderName}</Text>
+        <View style={styles.bottomSection}>
+          <Text style={styles.bottomLabel}>TITULAR</Text>
+          <Text style={styles.holderName} numberOfLines={1}>
+            {holderName}
+          </Text>
         </View>
-        <View style={styles.balances}>
-          <Text style={styles.balanceText}>
-            ${usdBalance.toFixed(2)} USD
-          </Text>
-          <Text style={styles.balanceText}>
-            ${mxnBalance.toFixed(2)} MXN
-          </Text>
+        <View style={styles.bottomSectionRight}>
+          <Text style={styles.bottomLabel}>VENCE</Text>
+          <Text style={styles.expiryText}>12/28</Text>
         </View>
       </View>
     </LinearGradient>
@@ -60,10 +86,20 @@ export function DigitalCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 20,
+    borderRadius: 24,
     padding: 24,
-    height: 200,
+    height: 216,
     justifyContent: "space-between",
+    overflow: "hidden",
+  },
+  decorCircle: {
+    position: "absolute",
+    right: -40,
+    top: -40,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: "rgba(255,255,255,0.08)",
   },
   topRow: {
     flexDirection: "row",
@@ -71,34 +107,63 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   brandText: {
-    color: "#FFFFFF",
-    fontSize: 18,
+    color: "rgba(255,255,255,0.9)",
+    fontSize: 14,
     fontFamily: "Inter_700Bold",
     fontWeight: "700",
-    letterSpacing: 1,
+    fontStyle: "italic",
+    letterSpacing: 1.5,
+  },
+  visaLogo: {
+    color: "#FFFFFF",
+    fontSize: 22,
+    fontFamily: "Inter_700Bold",
+    fontWeight: "900",
+    fontStyle: "italic",
+    letterSpacing: 2,
   },
   chipRow: {
-    marginTop: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
   chip: {
-    width: 40,
-    height: 28,
-    backgroundColor: "rgba(255,215,0,0.7)",
+    width: 42,
+    height: 30,
+    backgroundColor: "rgba(255,215,0,0.75)",
     borderRadius: 6,
-    padding: 4,
-    justifyContent: "center",
+    padding: 5,
+    justifyContent: "space-between",
   },
-  chipInner: {
-    flex: 1,
-    borderRadius: 3,
-    borderWidth: 1,
-    borderColor: "rgba(255,215,0,0.4)",
+  chipLine: {
+    height: 1.5,
+    backgroundColor: "rgba(180,140,0,0.6)",
+    borderRadius: 1,
+  },
+  nfcIcon: {
+    opacity: 0.5,
+  },
+  nfcText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    letterSpacing: -3,
+    fontFamily: "Inter_400Regular",
+  },
+  numberRow: {
+    gap: 3,
+  },
+  cardNumberLabel: {
+    color: "rgba(255,255,255,0.55)",
+    fontSize: 9,
+    fontFamily: "Inter_400Regular",
+    letterSpacing: 2,
+    textTransform: "uppercase",
   },
   cardNumber: {
     color: "#FFFFFF",
-    fontSize: 18,
-    fontFamily: "Inter_500Medium",
-    fontWeight: "500",
+    fontSize: 20,
+    fontFamily: "Inter_600SemiBold",
+    fontWeight: "600",
     letterSpacing: 3,
   },
   bottomRow: {
@@ -106,28 +171,33 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "flex-end",
   },
-  label: {
-    color: "rgba(255,255,255,0.6)",
-    fontSize: 10,
+  bottomSection: {
+    flex: 1,
+  },
+  bottomSectionRight: {
+    alignItems: "flex-end",
+  },
+  bottomLabel: {
+    color: "rgba(255,255,255,0.55)",
+    fontSize: 9,
     fontFamily: "Inter_400Regular",
+    letterSpacing: 2,
     textTransform: "uppercase",
-    letterSpacing: 1,
-    marginBottom: 2,
+    marginBottom: 3,
   },
   holderName: {
     color: "#FFFFFF",
     fontSize: 14,
-    fontFamily: "Inter_600SemiBold",
-    fontWeight: "600",
+    fontFamily: "Inter_700Bold",
+    fontWeight: "700",
+    letterSpacing: 1,
     textTransform: "uppercase",
   },
-  balances: {
-    alignItems: "flex-end",
-  },
-  balanceText: {
-    color: "rgba(255,255,255,0.85)",
-    fontSize: 12,
-    fontFamily: "Inter_500Medium",
-    fontWeight: "500",
+  expiryText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+    fontWeight: "600",
+    letterSpacing: 1,
   },
 });

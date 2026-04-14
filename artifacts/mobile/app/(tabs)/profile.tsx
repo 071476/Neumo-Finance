@@ -1,10 +1,9 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  Switch,
   Platform,
   Alert,
 } from "react-native";
@@ -15,11 +14,13 @@ import { useApp } from "@/context/AppContext";
 import { NeumorphicView } from "@/components/NeumorphicView";
 import { NeumorphicButton } from "@/components/NeumorphicButton";
 import { SectionHeader } from "@/components/SectionHeader";
+import { AnimatedSwitch } from "@/components/AnimatedSwitch";
 
 export default function ProfileScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user, isLoggedIn, login, logout, toggleNotifications } = useApp();
+  const [twoFaEnabled, setTwoFaEnabled] = useState(false);
 
   const webTopInset = Platform.OS === "web" ? 67 : 0;
   const webBottomInset = Platform.OS === "web" ? 34 : 0;
@@ -36,12 +37,14 @@ export default function ProfileScreen() {
         ]}
       >
         <NeumorphicView style={styles.loginCard} intensity="strong">
-          <Feather
-            name="lock"
-            size={48}
-            color={colors.primary}
-            style={styles.lockIcon}
-          />
+          <View
+            style={[
+              styles.lockCircle,
+              { backgroundColor: colors.primary + "15", borderRadius: 40 },
+            ]}
+          >
+            <Feather name="lock" size={40} color={colors.primary} />
+          </View>
           <Text
             style={[
               styles.loginTitle,
@@ -56,7 +59,7 @@ export default function ProfileScreen() {
               { color: colors.mutedForeground, fontFamily: "Inter_400Regular" },
             ]}
           >
-            Accede a tu cuenta
+            Accede a tu cuenta de forma segura
           </Text>
 
           <NeumorphicButton
@@ -107,14 +110,15 @@ export default function ProfileScreen() {
         Perfil
       </Text>
 
+      {/* Profile card */}
       <NeumorphicView style={styles.profileCard} intensity="strong">
         <View
           style={[
             styles.avatarCircle,
-            { backgroundColor: colors.primary + "20", borderRadius: 35 },
+            { backgroundColor: colors.primary + "18", borderRadius: 38 },
           ]}
         >
-          <Feather name="user" size={32} color={colors.primary} />
+          <Feather name="user" size={34} color={colors.primary} />
         </View>
         <Text
           style={[
@@ -134,17 +138,19 @@ export default function ProfileScreen() {
         </Text>
       </NeumorphicView>
 
+      {/* Account info */}
       <SectionHeader title="Informacion de cuenta" />
-
       <NeumorphicView style={styles.infoCard} intensity="medium">
         <View style={styles.infoRow}>
           <View style={styles.infoLeft}>
-            <Feather
-              name="credit-card"
-              size={18}
-              color={colors.primary}
-              style={styles.infoIcon}
-            />
+            <View
+              style={[
+                styles.iconBubble,
+                { backgroundColor: colors.primary + "15", borderRadius: 10 },
+              ]}
+            >
+              <Feather name="credit-card" size={16} color={colors.primary} />
+            </View>
             <Text
               style={[
                 styles.infoLabel,
@@ -160,22 +166,22 @@ export default function ProfileScreen() {
               { color: colors.foreground, fontFamily: "Inter_600SemiBold" },
             ]}
           >
-            **** {user.cardNumber.slice(-4)}
+            ••••  {user.cardNumber.slice(-4)}
           </Text>
         </View>
 
-        <View
-          style={[styles.separator, { backgroundColor: colors.border }]}
-        />
+        <View style={[styles.separator, { backgroundColor: colors.border }]} />
 
         <View style={styles.infoRow}>
           <View style={styles.infoLeft}>
-            <Feather
-              name="hash"
-              size={18}
-              color={colors.primary}
-              style={styles.infoIcon}
-            />
+            <View
+              style={[
+                styles.iconBubble,
+                { backgroundColor: colors.primary + "15", borderRadius: 10 },
+              ]}
+            >
+              <Feather name="hash" size={16} color={colors.primary} />
+            </View>
             <Text
               style={[
                 styles.infoLabel,
@@ -196,51 +202,77 @@ export default function ProfileScreen() {
         </View>
       </NeumorphicView>
 
-      <SectionHeader title="Configuracion" />
-
+      {/* Security & settings */}
+      <SectionHeader title="Seguridad y Configuracion" />
       <NeumorphicView style={styles.settingCard} intensity="medium">
+
+        {/* Notifications */}
         <View style={styles.settingRow}>
           <View style={styles.infoLeft}>
-            <Feather
-              name="bell"
-              size={18}
-              color={colors.primary}
-              style={styles.infoIcon}
-            />
+            <View
+              style={[
+                styles.iconBubble,
+                { backgroundColor: colors.primary + "15", borderRadius: 10 },
+              ]}
+            >
+              <Feather name="bell" size={16} color={colors.primary} />
+            </View>
             <Text
               style={[
                 styles.settingLabel,
                 { color: colors.foreground, fontFamily: "Inter_500Medium" },
               ]}
             >
-              Notificaciones
+              Notificaciones Push
             </Text>
           </View>
-          <Switch
+          <AnimatedSwitch
             value={user.notificationsEnabled}
             onValueChange={toggleNotifications}
-            trackColor={{
-              false: colors.muted,
-              true: colors.primary + "60",
-            }}
-            thumbColor={
-              user.notificationsEnabled ? colors.primary : colors.mutedForeground
-            }
           />
         </View>
 
-        <View
-          style={[styles.separator, { backgroundColor: colors.border }]}
-        />
+        <View style={[styles.separator, { backgroundColor: colors.border }]} />
 
+        {/* 2FA */}
         <View style={styles.settingRow}>
           <View style={styles.infoLeft}>
-            <Feather
-              name="shield"
-              size={18}
-              color={colors.primary}
-              style={styles.infoIcon}
-            />
+            <View
+              style={[
+                styles.iconBubble,
+                { backgroundColor: colors.primary + "15", borderRadius: 10 },
+              ]}
+            >
+              <Feather name="shield" size={16} color={colors.primary} />
+            </View>
+            <Text
+              style={[
+                styles.settingLabel,
+                { color: colors.foreground, fontFamily: "Inter_500Medium" },
+              ]}
+            >
+              Autenticacion (2FA)
+            </Text>
+          </View>
+          <AnimatedSwitch
+            value={twoFaEnabled}
+            onValueChange={setTwoFaEnabled}
+          />
+        </View>
+
+        <View style={[styles.separator, { backgroundColor: colors.border }]} />
+
+        {/* Biometric status */}
+        <View style={styles.settingRow}>
+          <View style={styles.infoLeft}>
+            <View
+              style={[
+                styles.iconBubble,
+                { backgroundColor: colors.success + "15", borderRadius: 10 },
+              ]}
+            >
+              <Feather name="smartphone" size={16} color={colors.success} />
+            </View>
             <Text
               style={[
                 styles.settingLabel,
@@ -250,7 +282,17 @@ export default function ProfileScreen() {
               Seguridad biometrica
             </Text>
           </View>
-          <Feather name="check-circle" size={20} color={colors.success} />
+          <View style={styles.badgeActive}>
+            <Feather name="check" size={12} color={colors.successForeground} />
+            <Text
+              style={[
+                styles.badgeText,
+                { color: colors.successForeground, fontFamily: "Inter_600SemiBold" },
+              ]}
+            >
+              Activa
+            </Text>
+          </View>
         </View>
       </NeumorphicView>
 
@@ -281,17 +323,22 @@ const styles = StyleSheet.create({
     padding: 32,
     alignItems: "center",
   },
-  lockIcon: {
-    marginBottom: 16,
+  lockCircle: {
+    width: 80,
+    height: 80,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 20,
   },
   loginTitle: {
     fontSize: 24,
     fontWeight: "700",
-    marginBottom: 4,
+    marginBottom: 6,
   },
   loginSubtitle: {
     fontSize: 14,
     marginBottom: 32,
+    textAlign: "center",
   },
   loginBtn: {
     marginBottom: 12,
@@ -303,23 +350,24 @@ const styles = StyleSheet.create({
   },
   profileCard: {
     alignItems: "center",
-    padding: 24,
+    padding: 28,
     marginBottom: 8,
   },
   avatarCircle: {
-    width: 70,
-    height: 70,
+    width: 76,
+    height: 76,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 12,
+    marginBottom: 14,
   },
   userName: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: "700",
     marginBottom: 4,
+    letterSpacing: 0.5,
   },
   userEmail: {
-    fontSize: 14,
+    fontSize: 13,
   },
   infoCard: {
     padding: 16,
@@ -334,9 +382,14 @@ const styles = StyleSheet.create({
   infoLeft: {
     flexDirection: "row",
     alignItems: "center",
+    flex: 1,
   },
-  infoIcon: {
-    marginRight: 10,
+  iconBubble: {
+    width: 32,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
   },
   infoLabel: {
     fontSize: 13,
@@ -361,6 +414,19 @@ const styles = StyleSheet.create({
   settingLabel: {
     fontSize: 14,
     fontWeight: "500",
+  },
+  badgeActive: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#27AE60",
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    gap: 4,
+  },
+  badgeText: {
+    fontSize: 12,
+    fontWeight: "600",
   },
   logoutSection: {
     marginTop: 24,
