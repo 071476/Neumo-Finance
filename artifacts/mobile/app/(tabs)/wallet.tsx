@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   View,
   Text,
@@ -7,7 +7,10 @@ import {
   TextInput,
   Platform,
   Alert,
+  Linking,
+  Animated,
 } from "react-native";
+import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
@@ -71,11 +74,36 @@ export default function WalletScreen() {
   ];
 
   const stores = [
-    { name: "Amazon USA", icon: "package" as const, color: "#FF9900" },
-    { name: "Walmart USA", icon: "shopping-bag" as const, color: "#0071CE" },
-    { name: "Best Buy USA", icon: "monitor" as const, color: "#0046BE" },
-    { name: "eBay USA", icon: "tag" as const, color: "#E53238" },
+    { name: "Amazon USA",  icon: "package" as const,      color: "#FF9900", url: "https://www.amazon.com" },
+    { name: "Walmart USA", icon: "shopping-bag" as const,  color: "#0071CE", url: "https://www.walmart.com" },
+    { name: "Best Buy USA",icon: "monitor" as const,       color: "#0046BE", url: "https://www.bestbuy.com" },
+    { name: "eBay USA",    icon: "tag" as const,           color: "#E53238", url: "https://www.ebay.com" },
   ];
+
+  // ── Toast state ──────────────────────────────────────────────────────────
+  const [toastMsg, setToastMsg] = useState("");
+  const toastAnim = useRef(new Animated.Value(0)).current;
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = (msg: string) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToastMsg(msg);
+    Animated.timing(toastAnim, { toValue: 1, duration: 220, useNativeDriver: true }).start();
+    toastTimer.current = setTimeout(() => {
+      Animated.timing(toastAnim, { toValue: 0, duration: 300, useNativeDriver: true }).start();
+    }, 2200);
+  };
+
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  const openStore = (name: string, url: string) => {
+    showToast(`Abriendo ${name} en USA…`);
+    setTimeout(() => {
+      Linking.openURL(url).catch(() =>
+        Alert.alert("Error", "No se pudo abrir la tienda. Verifica tu conexión.")
+      );
+    }, 600);
+  };
 
   const externalPayments = [
     { name: "PayPal", icon: "dollar-sign" as const, color: "#003087" },
@@ -88,16 +116,51 @@ export default function WalletScreen() {
       tx.type === "send" || tx.type === "receive" || tx.type === "purchase"
   );
 
+  const toastOpacity = toastAnim;
+  const toastTranslateY = toastAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [20, 0],
+  });
+
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={{
-        paddingTop: insets.top + webTopInset + 16,
-        paddingBottom: insets.bottom + webBottomInset + 100,
-        paddingHorizontal: 20,
-      }}
-      showsVerticalScrollIndicator={false}
-    >
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      {/* ── Store Toast ─────────────────────────────────────────────────── */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.toast,
+          {
+            opacity: toastOpacity,
+            transform: [{ translateY: toastTranslateY }],
+            bottom: insets.bottom + 90,
+          },
+          Platform.OS === "web"
+            ? {
+                // @ts-ignore
+                boxShadow: "0 8px 28px rgba(0,0,0,0.22)",
+              }
+            : {
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 6 },
+                shadowOpacity: 0.22,
+                shadowRadius: 14,
+                elevation: 14,
+              },
+        ]}
+      >
+        <Feather name="external-link" size={15} color="#fff" style={{ marginRight: 8 }} />
+        <Text style={styles.toastText}>{toastMsg}</Text>
+      </Animated.View>
+
+      <ScrollView
+        style={[styles.container, { backgroundColor: colors.background }]}
+        contentContainerStyle={{
+          paddingTop: insets.top + webTopInset + 16,
+          paddingBottom: insets.bottom + webBottomInset + 100,
+          paddingHorizontal: 20,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
       <Text
         style={[
           styles.title,
@@ -241,9 +304,7 @@ export default function WalletScreen() {
               name={store.name}
               icon={store.icon}
               color={store.color}
-              onPress={() =>
-                Alert.alert(store.name, "Proximamente disponible")
-              }
+              onPress={() => openStore(store.name, store.url)}
             />
           </View>
         ))}
@@ -273,12 +334,35 @@ export default function WalletScreen() {
           ))}
         </>
       )}
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    position: "relative",
+  },
   container: {
+    flex: 1,
+  },
+  toast: {
+    position: "absolute",
+    left: 24,
+    right: 24,
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#1a1a2e",
+    borderRadius: 16,
+    paddingVertical: 13,
+    paddingHorizontal: 18,
+    zIndex: 999,
+  },
+  toastText: {
+    color: "#fff",
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
     flex: 1,
   },
   title: {
