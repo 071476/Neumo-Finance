@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   ScrollView,
+  FlatList,
   TextInput,
   Platform,
   Alert,
@@ -15,6 +16,7 @@ import {
   ActivityIndicator,
   type AppStateStatus,
 } from "react-native";
+import type { Transaction } from "@/components/TransactionItem";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
@@ -719,14 +721,22 @@ export default function WalletScreen() {
 
 
         <SectionHeader title="Historial" subtitle="Billetera" />
-        {/* ── Lista vacía preparada para Firebase ── */}
-        {recentWalletTx.length === 0 ? (
-          <EmptyActivity colors={colors} />
-        ) : (
-          recentWalletTx.map((tx) => (
-            <TransactionItem key={tx.id} transaction={tx} />
-          ))
-        )}
+
+        {/*
+          ── FlatList preparada para Firebase ────────────────────────────
+          Cuando conectes Firestore, filtra y pasa el array del snapshot:
+            data={walletTransactions}  // onSnapshot listener result
+          keyExtractor usa tx.id = Firestore document ID → sin cambios.
+        */}
+        <FlatList<Transaction>
+          data={recentWalletTx}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => <TransactionItem transaction={item} />}
+          ListEmptyComponent={<EmptyActivity colors={colors} />}
+          scrollEnabled={false}
+          showsVerticalScrollIndicator={false}
+          removeClippedSubviews={false}
+        />
       </ScrollView>
     </View>
   );

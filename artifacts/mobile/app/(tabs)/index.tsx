@@ -4,12 +4,14 @@ import {
   Text,
   StyleSheet,
   ScrollView,
+  FlatList,
   TextInput,
   Modal,
   TouchableOpacity,
   Platform,
   Alert,
 } from "react-native";
+import type { Transaction } from "@/components/TransactionItem";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useColors } from "@/hooks/useColors";
@@ -426,14 +428,21 @@ export default function DashboardScreen() {
 
         <SectionHeader title="Historial" subtitle="Movimientos recientes" />
 
-        {/* ── Lista de transacciones — lista vacía lista para Firebase ── */}
-        {transactions.length === 0 ? (
-          <EmptyActivity colors={colors} />
-        ) : (
-          transactions.map((tx) => (
-            <TransactionItem key={tx.id} transaction={tx} />
-          ))
-        )}
+        {/*
+          ── FlatList preparada para Firebase ────────────────────────────
+          Cuando conectes Firestore, solo pasa el array del snapshot aquí:
+            data={firestoreTransactions}
+          El resto (keyExtractor, renderItem, ListEmptyComponent) no cambia.
+        */}
+        <FlatList<Transaction>
+          data={transactions}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => <TransactionItem transaction={item} />}
+          ListEmptyComponent={<EmptyActivity colors={colors} />}
+          scrollEnabled={false}
+          showsVerticalScrollIndicator={false}
+          removeClippedSubviews={false}
+        />
       </ScrollView>
     </>
   );
