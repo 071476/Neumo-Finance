@@ -52,6 +52,28 @@ export default function WalletScreen() {
   const [storeInfo, setStoreInfo] = useState({ url: "", name: "" });
   const [webLoading, setWebLoading] = useState(false);
 
+  // ── "Recibir de Plataformas" bottom sheet ────────────────────────────────
+  const [showPlatforms, setShowPlatforms] = useState(false);
+  const platformsAnim = useRef(new Animated.Value(0)).current;
+
+  const openPlatforms = () => {
+    setShowPlatforms(true);
+    Animated.spring(platformsAnim, {
+      toValue: 1,
+      useNativeDriver: Platform.OS !== "web",
+      tension: 70,
+      friction: 12,
+    }).start();
+  };
+
+  const closePlatforms = () => {
+    Animated.timing(platformsAnim, {
+      toValue: 0,
+      duration: 220,
+      useNativeDriver: Platform.OS !== "web",
+    }).start(() => setShowPlatforms(false));
+  };
+
   // ── "Módulo en Desarrollo" Modal ─────────────────────────────────────────
   const [showComingSoon, setShowComingSoon] = useState(false);
   const [comingSoonFeature, setComingSoonFeature] = useState("");
@@ -90,15 +112,11 @@ export default function WalletScreen() {
 
     const backAction = () => {
       // Prioridad 1: Modal "Módulo en Desarrollo"
-      if (showComingSoon) {
-        closeComingSoon();
-        return true;
-      }
-      // Prioridad 2: WebView de tiendas
-      if (isWebViewVisible) {
-        setIsWebViewVisible(false);
-        return true;
-      }
+      if (showComingSoon) { closeComingSoon(); return true; }
+      // Prioridad 2: Bottom sheet de plataformas
+      if (showPlatforms) { closePlatforms(); return true; }
+      // Prioridad 3: WebView de tiendas
+      if (isWebViewVisible) { setIsWebViewVisible(false); return true; }
       return false;
     };
 
@@ -107,7 +125,7 @@ export default function WalletScreen() {
       backAction
     );
     return () => backHandler.remove();
-  }, [isWebViewVisible, showComingSoon]);
+  }, [isWebViewVisible, showComingSoon, showPlatforms]);
 
   // ── AppState guard: si la app fue a segundo plano, limpiar al regresar ───
   useEffect(() => {
@@ -217,6 +235,16 @@ export default function WalletScreen() {
     outputRange: [20, 0],
   });
 
+  // ── Bottom sheet de plataformas — animación translateY ───────────────────
+  const platformsTranslateY = platformsAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [600, 0],
+  });
+  const platformsOverlayOpacity = platformsAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+
   // ── "Módulo en Desarrollo" Modal animation values ────────────────────────
   const csScale = comingSoonAnim.interpolate({
     inputRange: [0, 1],
@@ -251,6 +279,89 @@ export default function WalletScreen() {
         <Feather name="external-link" size={15} color="#fff" style={{ marginRight: 8 }} />
         <Text style={styles.toastText}>{toastMsg}</Text>
       </Animated.View>
+
+      {/* ── Bottom Sheet: Recibir de Plataformas ──────────────────────── */}
+      <Modal
+        visible={showPlatforms}
+        transparent
+        animationType="none"
+        onRequestClose={closePlatforms}
+        statusBarTranslucent
+      >
+        {/* Fondo oscuro tappable */}
+        <Animated.View style={[styles.sheetOverlay, { opacity: platformsOverlayOpacity }]}>
+          <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={closePlatforms} />
+        </Animated.View>
+
+        {/* Tarjeta que sube desde abajo */}
+        <Animated.View
+          style={[
+            styles.sheetCard,
+            {
+              backgroundColor: colors.background,
+              paddingBottom: insets.bottom + 20,
+              transform: [{ translateY: platformsTranslateY }],
+            },
+          ]}
+        >
+          {/* Handle */}
+          <View style={[styles.sheetHandle, { backgroundColor: colors.border }]} />
+
+          {/* Encabezado */}
+          <View style={styles.sheetHeader}>
+            <View>
+              <Text style={[styles.sheetTitle, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>
+                Recibir de Plataformas
+              </Text>
+              <Text style={[styles.sheetSubtitle, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+                Conecta tu cuenta para recibir pagos
+              </Text>
+            </View>
+            <TouchableOpacity onPress={closePlatforms} activeOpacity={0.7} style={styles.sheetCloseBtn}>
+              <Feather name="x" size={18} color={colors.mutedForeground} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Plataformas */}
+          <View style={styles.sheetGrid}>
+            {externalPayments.map((p) => (
+              <TouchableOpacity
+                key={p.name}
+                activeOpacity={0.8}
+                onPress={() => openComingSoon(p.name)}
+                style={[
+                  styles.sheetPlatformBtn,
+                  {
+                    backgroundColor: colors.background,
+                    borderRadius: 16,
+                  },
+                  Platform.OS === "web"
+                    ? ({ boxShadow: `3px 3px 8px ${colors.shadowDark}, -3px -3px 8px ${colors.shadowLight}` } as any)
+                    : {
+                        shadowColor: colors.shadowDark,
+                        shadowOffset: { width: 3, height: 3 },
+                        shadowOpacity: 0.2,
+                        shadowRadius: 6,
+                        elevation: 4,
+                      },
+                ]}
+              >
+                <View style={[styles.sheetPlatformIcon, { backgroundColor: p.color + "18", borderRadius: 14 }]}>
+                  <Feather name={p.icon} size={22} color={p.color} />
+                </View>
+                <Text style={[styles.sheetPlatformName, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
+                  {p.name}
+                </Text>
+                <View style={[styles.sheetBadge, { backgroundColor: colors.primary + "18" }]}>
+                  <Text style={[styles.sheetBadgeText, { color: colors.primary, fontFamily: "Inter_500Medium" }]}>
+                    Próximo
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </Animated.View>
+      </Modal>
 
       {/* ── "Módulo en Desarrollo" Modal ──────────────────────────────── */}
       <Modal
@@ -456,6 +567,38 @@ export default function WalletScreen() {
           mxnBalance={mxnBalance}
         />
 
+        {/* ── Botón "Recibir de Plataformas" ── */}
+        <TouchableOpacity
+          onPress={openPlatforms}
+          activeOpacity={0.82}
+          style={[
+            styles.platformsBtn,
+            { backgroundColor: "#6366F1", borderRadius: 15 },
+            Platform.OS === "web"
+              ? ({ boxShadow: "0 6px 20px rgba(99,102,241,0.4)" } as any)
+              : {
+                  shadowColor: "#6366F1",
+                  shadowOffset: { width: 0, height: 6 },
+                  shadowOpacity: 0.38,
+                  shadowRadius: 14,
+                  elevation: 10,
+                },
+          ]}
+        >
+          <View style={styles.platformsBtnIcon}>
+            <Feather name="layers" size={22} color="rgba(255,255,255,0.9)" />
+          </View>
+          <View style={styles.platformsBtnText}>
+            <Text style={[styles.platformsBtnTitle, { fontFamily: "Inter_700Bold" }]}>
+              Recibir de Plataformas
+            </Text>
+            <Text style={[styles.platformsBtnSub, { fontFamily: "Inter_400Regular" }]}>
+              PayPal, Upwork, Etsy y más
+            </Text>
+          </View>
+          <Feather name="chevron-right" size={20} color="rgba(255,255,255,0.7)" />
+        </TouchableOpacity>
+
         <View style={styles.section}>
           <ActionGrid items={walletActions} columns={3} />
         </View>
@@ -573,16 +716,6 @@ export default function WalletScreen() {
           ))}
         </View>
 
-        <SectionHeader title="Recibir pagos" subtitle="Plataformas externas" />
-        {externalPayments.map((payment) => (
-          <IntegrationCard
-            key={payment.name}
-            name={payment.name}
-            icon={payment.icon}
-            color={payment.color}
-            onPress={() => openComingSoon(payment.name)}
-          />
-        ))}
 
         {recentWalletTx.length > 0 && (
           <>
@@ -729,6 +862,122 @@ const styles = StyleSheet.create({
   },
   storeItem: {
     width: "48%",
+  },
+
+  // ── Botón "Recibir de Plataformas" ────────────────────────────────────────
+  platformsBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    height: 65,
+    marginTop: 16,
+    marginBottom: 4,
+    paddingHorizontal: 18,
+  },
+  platformsBtnIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 14,
+  },
+  platformsBtnText: {
+    flex: 1,
+  },
+  platformsBtnTitle: {
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "700",
+    letterSpacing: 0.1,
+  },
+  platformsBtnSub: {
+    color: "rgba(255,255,255,0.72)",
+    fontSize: 12,
+    marginTop: 2,
+  },
+
+  // ── Bottom sheet "Recibir de Plataformas" ─────────────────────────────────
+  sheetOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.48)",
+  },
+  sheetCard: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingTop: 12,
+    paddingHorizontal: 20,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: "center",
+    marginBottom: 16,
+  },
+  sheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 20,
+  },
+  sheetTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  sheetSubtitle: {
+    fontSize: 13,
+    marginTop: 2,
+  },
+  sheetCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.06)",
+  },
+  sheetGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+    marginBottom: 8,
+  },
+  sheetPlatformBtn: {
+    width: "47%",
+    alignItems: "center",
+    paddingVertical: 18,
+    paddingHorizontal: 12,
+  },
+  sheetPlatformIcon: {
+    width: 52,
+    height: 52,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+  },
+  sheetPlatformName: {
+    fontSize: 14,
+    fontWeight: "600",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  sheetBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 20,
+  },
+  sheetBadgeText: {
+    fontSize: 11,
+    fontWeight: "500",
   },
 
   // ── "Módulo en Desarrollo" Modal ──────────────────────────────────────────
