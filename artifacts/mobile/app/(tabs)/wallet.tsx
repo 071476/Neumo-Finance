@@ -48,54 +48,58 @@ export default function WalletScreen() {
   const webBottomInset = Platform.OS === "web" ? 34 : 0;
 
   // ── In-app store browser state ───────────────────────────────────────────
-  const [storeModal, setStoreModal] = useState<{
-    visible: boolean;
-    url: string;
-    name: string;
-  }>({ visible: false, url: "", name: "" });
+  const [isWebViewVisible, setIsWebViewVisible] = useState(false);
+  const [storeInfo, setStoreInfo] = useState({ url: "", name: "" });
   const [webLoading, setWebLoading] = useState(false);
 
-  // Close the store modal (called by back-button AND close button)
+  // Close the store (called by BackHandler, close button, AND onRequestClose)
   const closeStore = useCallback(() => {
-    setStoreModal({ visible: false, url: "", name: "" });
+    setIsWebViewVisible(false);
     setWebLoading(false);
   }, []);
 
-  // ── BackHandler: hardware ← closes the in-app modal, NEVER the app ───────
+  // ── CÓDIGO MAESTRO: BackHandler unificado — mismo patrón para todas las capas
+  // "isCameraVisible" no aplica en la Billetera, pero la estructura es idéntica
+  // al solicitado para mantener coherencia total del proyecto.
   useEffect(() => {
-    if (Platform.OS === "web" || !storeModal.visible) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      closeStore();
-      return true; // consumed — Android must NOT propagate this press
-    });
-    return () => sub.remove();
-  }, [storeModal.visible, closeStore]);
+    if (Platform.OS === "web") return;
 
-  // ── AppState guard: if app was sent to background and returns, re-focus ──
-  // This handles the rare case where the OS forcibly backgrounds the app.
-  const lastActiveRef = useRef<"wallet" | "register">("wallet");
-  useEffect(() => {
-    lastActiveRef.current = "wallet";
-    const sub = AppState.addEventListener("change", (state: AppStateStatus) => {
-      if (state === "active") {
-        // App returned to foreground — if a modal was open, close it cleanly
-        if (storeModal.visible) closeStore();
+    const backAction = () => {
+      // Si el WebView de tiendas está abierto → cerrarlo
+      if (isWebViewVisible) {
+        setIsWebViewVisible(false);
+        return true; // Bloquea la salida a Replit
       }
+      return false; // Si no hay nada abierto, permite el comportamiento normal
+    };
+
+    const backHandler = BackHandler.addEventListener(
+      "hardwareBackPress",
+      backAction
+    );
+    return () => backHandler.remove();
+  }, [isWebViewVisible]);
+
+  // ── AppState guard: si la app fue a segundo plano, limpiar al regresar ───
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state: AppStateStatus) => {
+      if (state === "active" && isWebViewVisible) closeStore();
     });
     return () => sub.remove();
-  }, [storeModal.visible, closeStore]);
+  }, [isWebViewVisible, closeStore]);
 
   // ── Open store in the in-app WebView Modal ────────────────────────────────
   const openStore = (name: string, url: string) => {
     showToastMsg(`Abriendo ${name}…`);
     if (Platform.OS === "web") {
-      // Web: open in a new tab — no Modal needed
       window.open(url, "_blank", "noopener,noreferrer");
       return;
     }
-    // Native: open inside our Modal (user NEVER leaves FronteraPay)
+    // Todos los botones (Amazon, Walmart, eBay, Best Buy) usan EXACTAMENTE
+    // la misma función y el mismo Modal. Cero lógica diferenciada.
+    setStoreInfo({ url, name });
     setWebLoading(true);
-    setStoreModal({ visible: true, url, name });
+    setIsWebViewVisible(true);
   };
 
   const handleSend = () => {
@@ -212,11 +216,14 @@ export default function WalletScreen() {
       </Animated.View>
 
       {/* ── In-app Store Browser Modal ────────────────────────────────── */}
+      {/* Todos los botones (Amazon, Walmart, eBay, Best Buy) comparten este
+          mismo Modal. onRequestClose asegura que el sistema también llame
+          a closeStore si intenta cerrarlo por su propia cuenta. */}
       {Platform.OS !== "web" && WebView && (
         <Modal
-          visible={storeModal.visible}
+          visible={isWebViewVisible}
           animationType="slide"
-          onRequestClose={closeStore}   // hardware back → closes Modal
+          onRequestClose={closeStore}
           statusBarTranslucent
         >
           {/* Header bar */}
@@ -230,10 +237,10 @@ export default function WalletScreen() {
             </TouchableOpacity>
             <View style={styles.browserTitleWrap}>
               <Text style={styles.browserTitle} numberOfLines={1}>
-                {storeModal.name}
+                {storeInfo.name}
               </Text>
               <Text style={styles.browserUrl} numberOfLines={1}>
-                {storeModal.url.replace(/^https?:\/\//, "")}
+                {storeInfo.url.replace(/^https?:\/\//, "")}
               </Text>
             </View>
             <View style={{ width: 36 }} />
@@ -259,7 +266,7 @@ export default function WalletScreen() {
                4. Back button                        → caught by BackHandler above + onRequestClose
                ──────────────────────────────────────────────────────────── */}
           <WebView
-            source={{ uri: storeModal.url }}
+            source={{ uri: storeInfo.url }}
             style={styles.webview}
 
             // ── Load events ────────────────────────────────────────────────

@@ -9,15 +9,13 @@ import {
   Platform,
   Animated,
   BackHandler,
-  AppState,
   Alert,
-  type AppStateStatus,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
+import { CameraView, useCameraPermissions } from "expo-camera";
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { NeumorphicInput } from "@/components/NeumorphicInput";
@@ -851,147 +849,109 @@ function DocUploadCard({
   onComplete: () => void;
 }) {
   const [isPressed, setIsPressed] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [showPerm, setShowPerm] = useState(false);
-  // Ref to the pre-mounted <input type="file"> DOM element (web only)
+
+  // ── CÁMARA DE FONDO PERMANENTE ────────────────────────────────────────────
+  // En lugar de abrir el Activity de Android (launchCameraAsync), renderizamos
+  // CameraView dentro de nuestro propio Modal de React Native. Al dar 'atrás',
+  // solo ocultamos el Modal — el teléfono nunca siente que salió de la app.
+  const [isCameraVisible, setIsCameraVisible] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
+  const cameraRef = useRef<CameraView | null>(null);
+
+  // Web only: hidden <input type="file">
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // ── BackHandler A: intercept hardware back while PERMISSION MODAL is open ─
-  // Explicit return true → Android does NOT propagate this press anywhere
-  useEffect(() => {
-    if (Platform.OS === "web" || !showPerm) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setShowPerm(false);
-      return true; // consumed — stay in FronteraPay
-    });
-    return () => sub.remove();
-  }, [showPerm]);
-
-  // ── BackHandler B: intercept hardware back while CAMERA IS OPEN (loading) ─
-  // launchCameraAsync() is a native Activity; back inside the OS camera
-  // cancels the activity and resolves the promise. This JS-level guard
-  // catches any stray press that might reach the React Native layer and
-  // ensures Android never interprets it as "exit FronteraPay".
-  useEffect(() => {
-    if (Platform.OS === "web" || !loading) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      // Do NOT call setLoading(false) here — the promise's finally block handles it
-      return true; // consumed — block the press, camera handles its own closing
-    });
-    return () => sub.remove();
-  }, [loading]);
-
-  // ── AppState guard: app returned to foreground while camera was open ───────
-  // If the OS backgrounded FronteraPay while launchCameraAsync() was running
-  // (e.g. system sent us to Replit), and then the user comes back, the camera
-  // Activity is already gone. We detect this transition and reset loading so
-  // the DocUploadCard is not stuck in spinner state.
-  const loadingRef = useRef(loading);
-  loadingRef.current = loading;
+  // ── CÓDIGO MAESTRO: BackHandler unificado (prioridad nivel 1) ─────────────
   useEffect(() => {
     if (Platform.OS === "web") return;
-    const sub = AppState.addEventListener("change", (state: AppStateStatus) => {
-      if (state === "active" && loadingRef.current) {
-        // Came back to foreground while camera was supposedly open →
-        // the camera is gone, clean up loading
-        setLoading(false);
-      }
-    });
-    return () => sub.remove();
-  }, []);
 
-  // ── Mount a persistent hidden file input on web ──────────────────────────
+    const backAction = () => {
+      // Si el Modal de permiso está abierto
+      if (showPerm) {
+        setShowPerm(false);
+        return true; // Bloquea la salida a Replit
+      }
+      // Si la cámara (Selfie o INE) está abierta
+      if (isCameraVisible) {
+        setIsCameraVisible(false);
+        return true; // Bloquea la salida a Replit
+      }
+      return false; // Si no hay nada abierto, permite el comportamiento normal
+    };
+
+    const backHandler = BackHandler.addEventListener(
+      "hardwareBackPress",
+      backAction
+    );
+    return () => backHandler.remove();
+  }, [showPerm, isCameraVisible]);
+
+  // ── Web: hidden file input ────────────────────────────────────────────────
   useEffect(() => {
     if (Platform.OS !== "web") return;
     const el = document.createElement("input");
     el.type = "file";
     el.accept = "image/*";
-    // @ts-ignore — `capture` is valid HTML but absent from TS lib types
+    // @ts-ignore
     el.capture = captureMode;
-    el.setAttribute("style", [
-      "position:fixed",
-      "top:0",
-      "left:0",
-      "width:1px",
-      "height:1px",
-      "opacity:0",
-      "pointer-events:none",
-    ].join(";"));
+    el.setAttribute("style", "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;");
     document.body.appendChild(el);
     inputRef.current = el;
-
     const handleChange = () => {
       if (el.files && el.files.length > 0) {
-        setLoading(true);
-        setTimeout(() => {
-          setLoading(false);
-          onComplete();
-          // Reset so same file can be re-selected
-          el.value = "";
-        }, 1200);
+        setTimeout(() => { onComplete(); el.value = ""; }, 900);
       }
     };
     el.addEventListener("change", handleChange);
-
     return () => {
       el.removeEventListener("change", handleChange);
       if (document.body.contains(el)) document.body.removeChild(el);
     };
   }, []);
 
-  // ── Called by the "Permitir" button INSIDE the Modal ────────────────────
+  // ── Permitir: solicitar permiso y abrir cámara embebida ──────────────────
   const onPermit = async () => {
     setShowPerm(false);
 
-    // ── Web: trigger the pre-mounted hidden <input type="file"> ───────────
     if (Platform.OS === "web") {
-      if (inputRef.current) inputRef.current.click();
+      inputRef.current?.click();
       return;
     }
 
-    // ── Native (Android / iOS) ─────────────────────────────────────────────
-    // The OS camera picker manages its own back-button — pressing ← on the
-    // camera closes only the picker, NOT the app. The promise always resolves
-    // (either with an image or canceled:true), so we never get stranded.
-    try {
-      setLoading(true);
-
-      // Ask for permission (harmless if already granted)
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== "granted") {
-        setLoading(false);
+    // Verificar/solicitar permiso de cámara
+    if (!permission?.granted) {
+      const result = await requestPermission();
+      if (!result.granted) {
         Alert.alert(
           "Permiso requerido",
-          "Necesitamos acceso a tu cámara para verificar tu identidad. Habilítalo en Configuración."
+          "Habilita el acceso a la cámara en Configuración del dispositivo."
         );
         return;
       }
+    }
 
-      // Open the camera — pressing ← here closes only the camera, app stays
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.8,
-        allowsEditing: false,
-        cameraType: captureMode === "user"
-          ? ImagePicker.CameraType.front
-          : ImagePicker.CameraType.back,
-      });
+    // Mostrar cámara DENTRO de FronteraPay (no abrimos ningún Activity externo)
+    setIsCameraVisible(true);
+  };
 
-      // result.canceled === true when user pressed back or cancelled
-      if (!result.canceled) {
-        onComplete(); // ✓ photo taken — mark card as done
+  // ── Capturar foto con el botón disparador ─────────────────────────────────
+  const takePhoto = async () => {
+    try {
+      if (!cameraRef.current) return;
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.82 });
+      if (photo?.uri) {
+        setIsCameraVisible(false);
+        onComplete(); // ✓ foto tomada — marcar tarjeta como completada
       }
-      // If canceled: do nothing. User is back on the register form ✓
-    } catch (_err) {
-      // Silently absorb any unexpected error — user stays in the form
-    } finally {
-      setLoading(false);
+    } catch {
+      setIsCameraVisible(false); // error silencioso — usuario regresa al formulario
     }
   };
 
   const handlePress = () => {
-    if (done || loading) return;
-    setShowPerm(true); // show our permission modal
+    if (done || isCameraVisible) return;
+    setShowPerm(true);
   };
 
   const cardShadow = (): object => {
@@ -1009,8 +969,8 @@ function DocUploadCard({
       : { shadowColor: colors.shadowDark, shadowOffset: { width: 8, height: 8 }, shadowOpacity: 0.42, shadowRadius: 14, elevation: 8 };
   };
 
-  const sublabelText = loading
-    ? "Procesando imagen..."
+  const sublabelText = isCameraVisible
+    ? "Cámara activa — toca el disparador"
     : done
     ? "Cargado correctamente ✓"
     : isPressed
@@ -1112,13 +1072,51 @@ function DocUploadCard({
         </View>
       </Modal>
 
+      {/* ── Camera Overlay Modal — CameraView montado dentro de FronteraPay ── */}
+      {/* Back press → onRequestClose → setIsCameraVisible(false) → se queda en app */}
+      {Platform.OS !== "web" && (
+        <Modal
+          visible={isCameraVisible}
+          animationType="slide"
+          onRequestClose={() => setIsCameraVisible(false)}
+          statusBarTranslucent
+        >
+          <View style={{ flex: 1, backgroundColor: "#000" }}>
+            {/* CameraView renderizado dentro de nuestro propio Modal RN */}
+            <CameraView
+              ref={cameraRef}
+              style={{ flex: 1 }}
+              facing={captureMode === "user" ? "front" : "back"}
+            />
+            {/* Controles superpuestos */}
+            <View style={camOverlayStyles.controls}>
+              <TouchableOpacity
+                onPress={() => setIsCameraVisible(false)}
+                style={camOverlayStyles.closeBtn}
+                hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+              >
+                <Feather name="x" size={26} color="#fff" />
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={takePhoto} style={camOverlayStyles.shutter}>
+                <View style={camOverlayStyles.shutterRing}>
+                  <View style={camOverlayStyles.shutterDisk} />
+                </View>
+              </TouchableOpacity>
+
+              <View style={{ width: 54 }} />
+            </View>
+          </View>
+        </Modal>
+      )}
+
       {/* ── Card ──────────────────────────────────────────────────────────── */}
       <TouchableOpacity
-        onPressIn={() => !done && !loading && setIsPressed(true)}
+        onPressIn={() => !done && setIsPressed(true)}
         onPressOut={() => setIsPressed(false)}
         onPress={handlePress}
         activeOpacity={1}
-        disabled={done || loading}
+        disabled={done}
       >
         <View
           style={[
@@ -1148,10 +1146,10 @@ function DocUploadCard({
                 : {},
             ]}
           >
-            {loading ? (
-              <SpinnerIcon color={colors.primary} />
-            ) : done ? (
+            {done ? (
               <Feather name="check" size={26} color={colors.success} />
+            ) : isCameraVisible ? (
+              <SpinnerIcon color={colors.primary} />
             ) : (
               <Feather name={icon} size={26} color={colors.primary} style={{ opacity: isPressed ? 0.7 : 1 }} />
             )}
@@ -1437,5 +1435,49 @@ const permStyles = StyleSheet.create({
     color: "#fff",
     fontSize: 15,
     fontWeight: "700",
+  },
+});
+
+// ─── Camera Overlay Styles ─────────────────────────────────────────────────────
+const camOverlayStyles = StyleSheet.create({
+  controls: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 130,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 32,
+    paddingBottom: 24,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  closeBtn: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shutter: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shutterRing: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    borderWidth: 4,
+    borderColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shutterDisk: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: "#fff",
   },
 });
