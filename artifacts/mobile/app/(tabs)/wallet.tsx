@@ -26,6 +26,7 @@ import { IntegrationCard } from "@/components/IntegrationCard";
 import { NeumorphicView } from "@/components/NeumorphicView";
 import { NeumorphicButton } from "@/components/NeumorphicButton";
 import { TransactionItem } from "@/components/TransactionItem";
+import { EmptyActivity } from "@/components/EmptyActivity";
 
 // ── WebView import (React Native only — web uses an <iframe> approach) ────
 let WebView: React.ComponentType<any> | null = null;
@@ -717,13 +718,14 @@ export default function WalletScreen() {
         </View>
 
 
-        {recentWalletTx.length > 0 && (
-          <>
-            <SectionHeader title="Historial" subtitle="Billetera" />
-            {recentWalletTx.map((tx) => (
-              <TransactionItem key={tx.id} transaction={tx} />
-            ))}
-          </>
+        <SectionHeader title="Historial" subtitle="Billetera" />
+        {/* ── Lista vacía preparada para Firebase ── */}
+        {recentWalletTx.length === 0 ? (
+          <EmptyActivity colors={colors} />
+        ) : (
+          recentWalletTx.map((tx) => (
+            <TransactionItem key={tx.id} transaction={tx} />
+          ))
         )}
       </ScrollView>
     </View>

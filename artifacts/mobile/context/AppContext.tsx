@@ -30,55 +30,17 @@ interface AppContextType extends AppState {
   toggleNotifications: () => void;
 }
 
-const defaultTransactions: Transaction[] = [
-  {
-    id: "1",
-    type: "deposit",
-    amount: 5000,
-    currency: "MXN",
-    description: "Deposito bancario",
-    date: "13 Abr",
-  },
-  {
-    id: "2",
-    type: "buy_usd",
-    amount: 100,
-    currency: "USD",
-    description: "Compra de dolares",
-    date: "12 Abr",
-  },
-  {
-    id: "3",
-    type: "deposit",
-    amount: 10000,
-    currency: "MXN",
-    description: "Transferencia recibida",
-    date: "10 Abr",
-  },
-  {
-    id: "4",
-    type: "sell_usd",
-    amount: 50,
-    currency: "USD",
-    description: "Venta de dolares",
-    date: "8 Abr",
-  },
-  {
-    id: "5",
-    type: "purchase",
-    amount: 35.99,
-    currency: "USD",
-    description: "Amazon USA",
-    date: "7 Abr",
-  },
-];
+// TODO: Replace with Firebase Firestore real-time listener
+// transactions will be populated via: onSnapshot(collection(db, "users", uid, "transactions"), ...)
+const defaultTransactions: Transaction[] = [];
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState>({
-    usdBalance: 1250.75,
-    mxnBalance: 22045.5,
+    // TODO: Load from Firebase Auth + Firestore on login
+    usdBalance: 0,
+    mxnBalance: 0,
     usdToMxn: 17.62,
     mxnToUsd: 0.057,
     transactions: defaultTransactions,

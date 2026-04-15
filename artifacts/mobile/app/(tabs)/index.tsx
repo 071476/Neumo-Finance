@@ -19,6 +19,7 @@ import { BalanceCard } from "@/components/BalanceCard";
 import { TransactionItem } from "@/components/TransactionItem";
 import { SectionHeader } from "@/components/SectionHeader";
 import { NeumorphicView } from "@/components/NeumorphicView";
+import { EmptyActivity } from "@/components/EmptyActivity";
 
 // ── Static SPEI deposit data (example values) ─────────────────────────────
 const BANK_NAME = "STP / BANCO FRONTERA";
@@ -424,9 +425,15 @@ export default function DashboardScreen() {
         </View>
 
         <SectionHeader title="Historial" subtitle="Movimientos recientes" />
-        {transactions.map((tx) => (
-          <TransactionItem key={tx.id} transaction={tx} />
-        ))}
+
+        {/* ── Lista de transacciones — lista vacía lista para Firebase ── */}
+        {transactions.length === 0 ? (
+          <EmptyActivity colors={colors} />
+        ) : (
+          transactions.map((tx) => (
+            <TransactionItem key={tx.id} transaction={tx} />
+          ))
+        )}
       </ScrollView>
     </>
   );
