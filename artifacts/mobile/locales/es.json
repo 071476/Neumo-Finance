@@ -1,0 +1,6 @@
+{
+  "CFBundleDisplayName": "FronteraPay",
+  "CFBundleName": "FronteraPay",
+  "NSCameraUsageDescription": "FronteraPay necesita acceso a la cámara para verificar tu identidad.",
+  "NSPhotoLibraryUsageDescription": "FronteraPay necesita acceso a tus fotos para verificar tu identidad."
+}

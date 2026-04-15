@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "FintechPay",
+    "name": "FronteraPay",
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,17 +8,29 @@
     "scheme": "mobile",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "locales": {
+      "es": "./locales/es.json"
+    },
     "splash": {
       "image": "./assets/images/icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#E0E5EC"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "es_MX",
+        "CFBundleLocalizations": ["es", "es_MX"],
+        "NSCameraUsageDescription": "FronteraPay necesita acceso a la cámara para verificar tu identidad.",
+        "NSPhotoLibraryUsageDescription": "FronteraPay necesita acceso a tus fotos para verificar tu identidad."
+      }
     },
-    "android": {},
+    "android": {
+      "softwareKeyboardLayoutMode": "pan"
+    },
     "web": {
-      "favicon": "./assets/images/icon.png"
+      "favicon": "./assets/images/icon.png",
+      "lang": "es-MX"
     },
     "plugins": [
       [
@@ -28,7 +40,14 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "FronteraPay necesita acceso a la cámara para verificar tu identidad.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
