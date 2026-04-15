@@ -52,6 +52,30 @@ export default function WalletScreen() {
   const [storeInfo, setStoreInfo] = useState({ url: "", name: "" });
   const [webLoading, setWebLoading] = useState(false);
 
+  // ── "Módulo en Desarrollo" Modal ─────────────────────────────────────────
+  const [showComingSoon, setShowComingSoon] = useState(false);
+  const [comingSoonFeature, setComingSoonFeature] = useState("");
+  const comingSoonAnim = useRef(new Animated.Value(0)).current;
+
+  const openComingSoon = (featureName: string) => {
+    setComingSoonFeature(featureName);
+    setShowComingSoon(true);
+    Animated.spring(comingSoonAnim, {
+      toValue: 1,
+      useNativeDriver: Platform.OS !== "web",
+      tension: 80,
+      friction: 10,
+    }).start();
+  };
+
+  const closeComingSoon = () => {
+    Animated.timing(comingSoonAnim, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: Platform.OS !== "web",
+    }).start(() => setShowComingSoon(false));
+  };
+
   // Close the store (called by BackHandler, close button, AND onRequestClose)
   const closeStore = useCallback(() => {
     setIsWebViewVisible(false);
@@ -65,12 +89,17 @@ export default function WalletScreen() {
     if (Platform.OS === "web") return;
 
     const backAction = () => {
-      // Si el WebView de tiendas está abierto → cerrarlo
+      // Prioridad 1: Modal "Módulo en Desarrollo"
+      if (showComingSoon) {
+        closeComingSoon();
+        return true;
+      }
+      // Prioridad 2: WebView de tiendas
       if (isWebViewVisible) {
         setIsWebViewVisible(false);
-        return true; // Bloquea la salida a Replit
+        return true;
       }
-      return false; // Si no hay nada abierto, permite el comportamiento normal
+      return false;
     };
 
     const backHandler = BackHandler.addEventListener(
@@ -78,7 +107,7 @@ export default function WalletScreen() {
       backAction
     );
     return () => backHandler.remove();
-  }, [isWebViewVisible]);
+  }, [isWebViewVisible, showComingSoon]);
 
   // ── AppState guard: si la app fue a segundo plano, limpiar al regresar ───
   useEffect(() => {
@@ -137,7 +166,7 @@ export default function WalletScreen() {
       icon: "shopping-cart" as const,
       label: "Pagar",
       color: colors.destructive,
-      onPress: () => Alert.alert("Pagar", "NFC y QR disponibles proximamente"),
+      onPress: () => openComingSoon("Pagar (NFC / QR)"),
     },
   ];
 
@@ -173,9 +202,10 @@ export default function WalletScreen() {
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   const externalPayments = [
-    { name: "PayPal", icon: "dollar-sign" as const, color: "#003087" },
-    { name: "Upwork", icon: "briefcase" as const,   color: "#14A800" },
-    { name: "Etsy",   icon: "gift" as const,         color: "#F56400" },
+    { name: "PayPal",      icon: "dollar-sign" as const, color: "#003087" },
+    { name: "Upwork",      icon: "briefcase" as const,   color: "#14A800" },
+    { name: "Etsy",        icon: "gift" as const,        color: "#F56400" },
+    { name: "Freelancer",  icon: "user-check" as const,  color: "#29B2FE" },
   ];
 
   const recentWalletTx = transactions.filter(
@@ -186,6 +216,13 @@ export default function WalletScreen() {
     inputRange: [0, 1],
     outputRange: [20, 0],
   });
+
+  // ── "Módulo en Desarrollo" Modal animation values ────────────────────────
+  const csScale = comingSoonAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.85, 1],
+  });
+  const csOpacity = comingSoonAnim;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -214,6 +251,74 @@ export default function WalletScreen() {
         <Feather name="external-link" size={15} color="#fff" style={{ marginRight: 8 }} />
         <Text style={styles.toastText}>{toastMsg}</Text>
       </Animated.View>
+
+      {/* ── "Módulo en Desarrollo" Modal ──────────────────────────────── */}
+      <Modal
+        visible={showComingSoon}
+        transparent
+        animationType="none"
+        onRequestClose={closeComingSoon}
+        statusBarTranslucent
+      >
+        <TouchableOpacity
+          style={styles.csOverlay}
+          activeOpacity={1}
+          onPress={closeComingSoon}
+        >
+          <Animated.View
+            style={[
+              styles.csCard,
+              {
+                backgroundColor: colors.background,
+                borderRadius: colors.radius + 4,
+                opacity: csOpacity,
+                transform: [{ scale: csScale }],
+              },
+              Platform.OS === "web"
+                ? ({ boxShadow: `8px 8px 20px ${colors.shadowDark}, -8px -8px 20px ${colors.shadowLight}` } as any)
+                : {
+                    shadowColor: colors.shadowDark,
+                    shadowOffset: { width: 8, height: 8 },
+                    shadowOpacity: 0.3,
+                    shadowRadius: 18,
+                    elevation: 18,
+                  },
+            ]}
+          >
+            {/* Icono */}
+            <View style={[styles.csIconWrap, { backgroundColor: colors.primary + "15" }]}>
+              <Feather name="clock" size={32} color={colors.primary} />
+            </View>
+
+            {/* Texto */}
+            <Text style={[styles.csTitle, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>
+              Módulo en Desarrollo
+            </Text>
+            {comingSoonFeature !== "" && (
+              <Text style={[styles.csFeature, { color: colors.primary, fontFamily: "Inter_600SemiBold" }]}>
+                {comingSoonFeature}
+              </Text>
+            )}
+            <Text style={[styles.csBody, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+              Esta función estará disponible en la siguiente actualización de FronteraPay.
+            </Text>
+
+            {/* Botón */}
+            <TouchableOpacity
+              onPress={closeComingSoon}
+              activeOpacity={0.8}
+              style={[
+                styles.csBtn,
+                { backgroundColor: colors.primary, borderRadius: colors.radius },
+              ]}
+            >
+              <Text style={[styles.csBtnText, { fontFamily: "Inter_600SemiBold" }]}>
+                Entendido
+              </Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </TouchableOpacity>
+      </Modal>
 
       {/* ── In-app Store Browser Modal ────────────────────────────────── */}
       {/* Todos los botones (Amazon, Walmart, eBay, Best Buy) comparten este
@@ -475,7 +580,7 @@ export default function WalletScreen() {
             name={payment.name}
             icon={payment.icon}
             color={payment.color}
-            onPress={() => Alert.alert(payment.name, "Proximamente disponible")}
+            onPress={() => openComingSoon(payment.name)}
           />
         ))}
 
@@ -624,5 +729,57 @@ const styles = StyleSheet.create({
   },
   storeItem: {
     width: "48%",
+  },
+
+  // ── "Módulo en Desarrollo" Modal ──────────────────────────────────────────
+  csOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 28,
+  },
+  csCard: {
+    width: "100%",
+    padding: 28,
+    alignItems: "center",
+  },
+  csIconWrap: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 18,
+  },
+  csTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    textAlign: "center",
+    marginBottom: 4,
+  },
+  csFeature: {
+    fontSize: 14,
+    fontWeight: "600",
+    textAlign: "center",
+    marginBottom: 10,
+    letterSpacing: 0.2,
+  },
+  csBody: {
+    fontSize: 14,
+    lineHeight: 22,
+    textAlign: "center",
+    marginBottom: 24,
+  },
+  csBtn: {
+    width: "100%",
+    paddingVertical: 14,
+    alignItems: "center",
+  },
+  csBtnText: {
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "600",
+    letterSpacing: 0.3,
   },
 });
