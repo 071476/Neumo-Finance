@@ -249,23 +249,71 @@ export default function WalletScreen() {
             </View>
           )}
 
-          {/* WebView — stays inside FronteraPay, back button closes Modal */}
+          {/* ────────────────────────────────────────────────────────────
+               WebView — the user NEVER leaves FronteraPay.
+
+               Amazon (and others) use several escape techniques:
+               1. intent:// / market:// deep-links  → blocked by onShouldStartLoadWithRequest
+               2. window.open()                      → overridden by injectedJavaScript
+               3. New-window popups                  → blocked by setSupportMultipleWindows={false}
+               4. Back button                        → caught by BackHandler above + onRequestClose
+               ──────────────────────────────────────────────────────────── */}
           <WebView
             source={{ uri: storeModal.url }}
             style={styles.webview}
+
+            // ── Load events ────────────────────────────────────────────────
             onLoadStart={() => setWebLoading(true)}
             onLoadEnd={() => setWebLoading(false)}
             onError={() => {
               setWebLoading(false);
-              Alert.alert("Sin conexión", "Verifica tu conexión e intenta de nuevo.", [
-                { text: "Cerrar", onPress: closeStore },
-              ]);
+              Alert.alert(
+                "Sin conexión",
+                "Verifica tu conexión e intenta de nuevo.",
+                [{ text: "Cerrar", onPress: closeStore }]
+              );
             }}
+
+            // ── Core flags ─────────────────────────────────────────────────
             javaScriptEnabled
             domStorageEnabled
             startInLoadingState={false}
-            // Prevent the WebView from navigating away to external apps
+            // Block any attempt to open a second WebView / Chrome tab
             setSupportMultipleWindows={false}
+            // Allow ANY origin to redirect inside (http + https) — needed for
+            // Amazon's many sub-domains (images-na.ssl-images-amazon.com, etc.)
+            originWhitelist={["*"]}
+
+            // ── Navigation guard (runs BEFORE the WebView follows any link) ─
+            // Amazon uses intent:// and market:// URIs to open the app store
+            // or Chrome. We intercept every request: only http/https passes.
+            onShouldStartLoadWithRequest={(request) => {
+              const { url } = request;
+              if (url.startsWith("http://") || url.startsWith("https://")) {
+                return true; // ✓ normal web navigation — stay inside WebView
+              }
+              // ✗ intent://, market://, about:blank#Intent, etc. → silently drop
+              return false;
+            }}
+
+            // ── JavaScript injection ────────────────────────────────────────
+            // Overrides window.open() so any popup or "open in browser" attempt
+            // stays inside the WebView by redirecting to window.location instead.
+            injectedJavaScript={`
+              (function() {
+                // Redirect window.open() back into the same WebView
+                window.open = function(url) {
+                  if (url && typeof url === 'string') {
+                    window.location.href = url;
+                  }
+                };
+                // Prevent Meta App Links / app-argument redirects
+                document.querySelectorAll('meta[property="al:android:url"]').forEach(function(el) {
+                  el.setAttribute('content', '');
+                });
+              })();
+              true; // required — last expression must be truthy
+            `}
           />
         </Modal>
       )}
