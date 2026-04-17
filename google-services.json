@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "595970469382",
+    "project_id": "fronterapay-ea6f5",
+    "storage_bucket": "fronterapay-ea6f5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:595970469382:android:3ea797af6106fe7c3c9d87",
+        "android_client_info": {
+          "package_name": "com.fronterapay.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyADGkF00DOeDlRCVNmHWJbAGqjg6I1AOVA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -20,13 +20,20 @@
       "supportsTablet": false,
       "infoPlist": {
         "CFBundleDevelopmentRegion": "es_MX",
-        "CFBundleLocalizations": ["es", "es_MX"],
+        "CFBundleLocalizations": [
+          "es",
+          "es_MX"
+        ],
         "NSCameraUsageDescription": "FronteraPay necesita acceso a la cámara para verificar tu identidad.",
         "NSPhotoLibraryUsageDescription": "FronteraPay necesita acceso a tus fotos para verificar tu identidad."
       }
     },
     "android": {
-      "softwareKeyboardLayoutMode": "pan"
+      "softwareKeyboardLayoutMode": "pan",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/images/icon.png",
@@ -52,6 +59,11 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "a54f36d7-dd86-495a-9840-8eb0659d7ee4"
+      }
     }
   }
 }

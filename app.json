@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "aa1bc770-930b-411c-9992-9a88ac6df4dd"
+      }
+    },
+    "android": {
+      "package": "com.desarrolloali.fronterapay"
+    }
+  }
+}
